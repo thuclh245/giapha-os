@@ -1,0 +1,228 @@
+.landing,
+.gate {
+  overflow-wrap: anywhere;
+  font-family: var(--sans);
+}
+.landing {
+  min-height: 100svh;
+  display: grid;
+  align-items: center;
+  padding: 0 6vw;
+  background: url(/giao-dien/trang-chu/ngoai.webp) 80% center/cover fixed;
+}
+.landing::before,
+.gate::before {
+  display: none;
+}
+.landing header {
+  position: absolute;
+  top: 3vh;
+  right: 5vw;
+}
+.landing header a {
+  display: block;
+  background: var(--surface);
+  padding: 0.55rem 1rem;
+  border-radius: 16px;
+  font-weight: 600;
+}
+.landing h1 {
+  white-space: pre-line;
+  letter-spacing: -0.045em;
+  margin-bottom: 2rem;
+  max-width: 45vw;
+}
+.landing main a {
+  font-size: var(--chu-3);
+}
+@media (max-aspect-ratio: 3/2) {
+  .landing {
+    background-image:
+      linear-gradient(90deg, var(--neutral) 20%, transparent 70%),
+      url(/giao-dien/trang-chu/ngoai.webp);
+  }
+}
+@media (max-aspect-ratio: 1/1), (max-width: 760px) {
+  .landing {
+    align-items: end;
+    text-align: center;
+    padding: 5vh 4vw;
+    background:
+      linear-gradient(
+        transparent 42%,
+        color-mix(in srgb, var(--neutral) 90%, transparent) 64%,
+        var(--neutral)
+      ),
+      url(/giao-dien/trang-chu/ngoai.webp) 96% center/cover;
+  }
+  .landing main {
+    margin-top: 42vh;
+  }
+  .landing h1 {
+    max-width: none;
+    margin-bottom: 22px;
+  }
+  .landing main a {
+    width: min(100%, 290px);
+  }
+}
+.gate nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 var(--le);
+  min-height: 4rem;
+  font-size: var(--chu-nho);
+}
+.gate nav a:last-child {
+  flex: none;
+}
+.gate a:hover,
+.landing header a:hover,
+.secret button:hover {
+  text-decoration: underline;
+}
+.gate main {
+  min-height: calc(100svh - 4rem);
+  display: grid;
+  align-items: center;
+  background: var(--primary);
+  color: var(--surface);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.gate main::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(
+      90deg,
+      transparent 45%,
+      color-mix(in srgb, var(--primary) 72%, transparent) 57%
+    ),
+    url(/giao-dien/trang-chu/cong.webp) 54% center/cover no-repeat;
+}
+.gate .about::before {
+  transform: scale(1.18);
+  transform-origin: 60% 55%;
+}
+.gate form,
+.gate article {
+  margin: 3rem 0 3rem 59%;
+  width: 34%;
+}
+.gate article {
+  width: 37%;
+  margin-left: 57%;
+}
+.gate h1 {
+  letter-spacing: -0.04em;
+  margin-bottom: 0.4em;
+}
+.gate article p + p,
+.gate form p:last-child {
+  margin-top: 1em;
+}
+.gate form p {
+  font-size: var(--chu-nho);
+}
+.gate label {
+  display: block;
+  margin: 1em 0 0.32em;
+  font-weight: 500;
+}
+.gate input,
+.gate [type="submit"] {
+  width: 100%;
+  border-radius: 16px;
+  padding: 0.68em 0.85em;
+  border: 2px solid transparent;
+  background: var(--neutral);
+  color: var(--primary);
+}
+.gate button {
+  cursor: pointer;
+}
+.secret {
+  position: relative;
+}
+.secret input {
+  padding-right: 4.5em;
+}
+.secret button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 4.4em;
+  color: var(--secondary);
+  font-weight: 600;
+}
+.gate .secret button:focus-visible {
+  outline-offset: -6px;
+  outline-color: var(--primary);
+  border-radius: 16px;
+}
+.gate [role="alert"],
+.gate [role="status"] {
+  margin-top: 0.6em;
+  font-weight: 600;
+}
+.gate [type="submit"] {
+  margin-top: 1.5em;
+  background: color-mix(in srgb, var(--tertiary) 48%, var(--surface));
+  font-weight: 700;
+}
+.gate [type="submit"]:hover {
+  background: var(--surface);
+}
+@media (max-width: 900px), (max-aspect-ratio: 6/5) {
+  .gate main {
+    display: block;
+    padding-bottom: 2rem;
+  }
+  .gate main::before {
+    display: block;
+    position: static;
+    height: min(75vw, 40svh);
+    background:
+      linear-gradient(transparent 80%, var(--primary)),
+      url(/giao-dien/trang-chu/cong.webp) 18% 55% / cover no-repeat;
+  }
+  .gate .about::before {
+    transform: none;
+    background-size:
+      cover,
+      210% auto;
+    background-position:
+      center,
+      12% 58%;
+  }
+  .gate form,
+  .gate article {
+    margin: 0 auto;
+    width: min(89%, 34rem);
+  }
+  .gate h1 {
+    font-size: min(13vw, 4.5rem);
+  }
+}
+
+.credit {
+  background: var(--surface);
+  font-size: var(--chu-nho);
+  padding: 0.5rem 0;
+}
+.landing {
+  grid-template-rows: 1fr auto;
+}
+.landing .credit {
+  justify-self: center;
+  margin-block: 1rem;
+  border-radius: 16px;
+}
+.gate main:not(.about) {
+  min-height: calc(100svh - 6.5rem);
+}
