@@ -171,7 +171,7 @@ Soft, consistent curves bring warmth and modern approachability to the digital a
 Style patterns for primary component atoms:
 
 - **Buttons:**
-  - *Primary Button:* Styled in deep stone (`#1C1917`) with rounded-2xl curves, high-contrast white text, and hover translation effects.
+  - *Primary Button:* Styled in đỏ son (`--son`, `#A32A22`) with rounded-2xl curves, ngà text (`--lua-the`), and hover translation effects.
   - *Action Badge Button:* Styled in amber (`#D97706`) with rounded-full curves for focal actions (e.g., adding members, sharing tree).
   - *Outline Button:* Transparent background, thin borders (`border-stone-200`), stone-600 text, and a transition to limestone background on hover.
 - **FamilyNodeCard:**
@@ -190,3 +190,27 @@ Style patterns for primary component atoms:
 - **Don't** use sterile pure black backgrounds or pure gray shadows; always keep shadow values extremely soft and transparent.
 - **Do** verify contrast ratios between the golden amber actions and their backgrounds.
 - **Don't** mix square/sharp corners with organic card shapes. All main content cards should utilize uniform `rounded-3xl` styles.
+
+## Cây gia phả
+- Nền #f8f1e8, từ đường có biển HỌ và câu đối. Vợ chồng chung khung Mây cuộn SVG, mỗi người một dải, tên Playfair Display 700.
+- Còn sống hoặc chưa rõ dùng vàng kim #ecca80–#fcefc6–#f0d596–#fdf3d3–#e9c678, chữ #5f3208 cho nam. Nữ dùng vàng hồng #eebfae–#fce6dc–#f2cdbf–#fdeee7–#ecb9a8, chữ #87213f. Giới tính khác dùng ngà #fffaf0.
+- Đã mất theo hồ sơ dùng đỏ #8c2019 viền vàng, chữ #ffe28c (nữ #ffd6e2), sen bên trái đúng dòng. Không suy đoán tình trạng.
+- Ông tổ và Bà tổ luôn đỏ có sen. Cụ đầu chi luôn đỏ, có sen khi đã mất hoặc chi đã từ năm đời trở lên. Ảnh tròn thay cuộn trái khi bật ảnh và không có sen.
+- Chỉ hiện tên, không chú giải, không ghi quan hệ nuôi. Vai, đời, tình trạng đã biết và năm nằm trong nhãn trợ năng.
+- Thanh điều khiển nằm trên cây: một nút chỉ ghi "Lọc" (nền son khi đang lọc chi hoặc người), trong đó có Xem (cả họ, chi), Đến đời, Ai (con trai, con gái, con dâu, con rể nếu có). Mặc định Cả họ đến đời 3, điện thoại đời 2. Nhãn số con cháu mở hoặc thu nhánh.
+- Chọn ai thì chỉ hiện người đó. Người bị ẩn nhưng còn con cháu đang hiện thì giữ lại, vẽ nhạt, để cây không đứt. Ông tổ, Bà tổ, cụ đầu chi không bao giờ ẩn hay nhạt.
+
+- Nút "Hiện ảnh / Thu gọn" đổi ô mây thành thẻ ảnh như trang Danh sách. Bật tắt không làm cây nhảy: đang toàn cảnh thì vẫn toàn cảnh, đang phóng to thì giữ người ở giữa. Mọi thẻ rộng 168, cao 204, tên một hay hai dòng đều bằng nhau.
+
+## Cuốn thư hồ sơ
+- Dùng mẫu đã duyệt 21-cuon-thu-v2 với lụa gấm vàng, trục, tua và chữ Playfair Display trên lụa. Bản sen trắng, trục đỏ sẫm theo sen trên cây.
+- Hai cột trên máy tính, mở dọc khi rộng tối đa 680px. Chỉ chuyển động bằng transform và opacity, tắt khi người dùng giảm chuyển động.
+
+## Trang và hộp thoại
+- Mọi trang dùng ba màu lụa: nền `--lua-nen`, thẻ `--lua-the`, viền `--lua-vien`. Tiêu đề, đầu bảng và báo lỗi dùng `--son`. Không để nền trắng hay xám trống, không dùng màu Tailwind mặc định (stone, amber, indigo, blue, rose, emerald).
+- Trang biểu mẫu, quản trị, thông báo dùng `components/chung/TrangViec` (dải tranh, tên trang, nút). Hộp thoại dùng `components/chung/HopThoai`, hỏi lại trước khi xóa dùng `useXacNhan`, không dùng `alert` hay `confirm` của trình duyệt.
+- Ô nhập `.o-nhap`, nhãn `.nhan`, thẻ `.the-lua`, tiêu đề mục `.tieu-muc`, bảng `.bang-lua`, nút `.nut` và một `.nut.chinh` (nền `--son`, viền `--lua-vien`, không dùng nút đen) cho việc chính của trang. Vùng bấm tối thiểu 3rem.
+- Chỗ hiện mặt người dùng `components/chung/ChanDung`: ảnh thật, chưa có thì hình tượng trưng trúc (nam) hoặc sen (nữ) cho mọi đời. Không vẽ mặt thay các cụ. Không dùng chữ cái đầu của tên.
+- Tên họ viết thư pháp (chốt 26/12/2026, kiểu "Bút lông chân phương"): trang chủ dùng chữ viết tay `trang-chu/ho-le-huy.webp`, có nét hoa sen vàng bên dưới; tên gia phả ở góc trên dùng phông Charm (`--thu-phap`). Chỉ dùng cho tên họ, tiêu đề và tên người vẫn Playfair Display.
+- Thanh trên cùng và thanh dưới của điện thoại: nền lụa ngà, viền dải gấm vàng cắt từ cuốn thư (`public/giao-dien/khung/`), tên họ và mục đang mở dùng `--son`. Không để thanh trắng.
+- Bảng màu và bố cục đã chốt ngày 26/12/2026, chi tiết ở `.claude/skills/mau-sac-bo-cuc/SKILL.md`.
