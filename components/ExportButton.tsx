@@ -1,38 +1,17 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
-import { toJpeg, toPng } from "html-to-image";
-import jsPDF from "jspdf";
-import {
-  AlertCircle,
-  Download,
-  FileImage,
-  FileText,
-  Loader2,
-  X,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { MotionConfig, AnimatePresence, motion } from "framer-motion";
+import { toPng } from "html-to-image";
+import { AlertCircle, Download, Loader2, X } from "lucide-react";
+import { useState } from "react";
 
 export default function ExportButton() {
   const [isExporting, setIsExporting] = useState(false);
-  const [showMenu, setShowMenu] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setShowMenu(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
-  const handleExport = async (format: "png" | "pdf") => {
+  const handleExport = async () => {
     try {
       setIsExporting(true);
-      setShowMenu(false);
       setError(null);
 
       // Add a small delay to allow UI to update (close menu) before capturing
@@ -45,7 +24,9 @@ export default function ExportButton() {
 
       const exportOptions = {
         cacheBust: true,
-        backgroundColor: "#f5f5f4",
+        backgroundColor: getComputedStyle(element)
+          .getPropertyValue("--neutral")
+          .trim(),
         pixelRatio: 2,
         width: element.scrollWidth,
         height: element.scrollHeight,
@@ -57,32 +38,13 @@ export default function ExportButton() {
         },
       };
 
-      if (format === "png") {
-        const url = await toPng(element, exportOptions);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `giapha-sodo-${new Date().toISOString().split("T")[0]}.png`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-      } else if (format === "pdf") {
-        const imgData = await toJpeg(element, {
-          ...exportOptions,
-          quality: 0.95,
-        });
-
-        // Get the actual width and height of the element to calculate PDF dimensions
-        const width = element.scrollWidth;
-        const height = element.scrollHeight;
-
-        const pdf = new jsPDF({
-          orientation: width > height ? "landscape" : "portrait",
-          unit: "px",
-          format: [width, height],
-        });
-        pdf.addImage(imgData, "JPEG", 0, 0, width, height);
-        pdf.save(`giapha-sodo-${new Date().toISOString().split("T")[0]}.pdf`);
-      }
+      const url = await toPng(element, exportOptions);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `giapha-sodo-${new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
     } catch (err) {
       console.error("Export error:", err);
       setError("Đã xảy ra lỗi khi xuất file. Vui lòng thử lại.");
@@ -97,78 +59,49 @@ export default function ExportButton() {
   };
 
   return (
-    <div className="relative" ref={menuRef}>
-      <button
-        onClick={() => setShowMenu(!showMenu)}
-        disabled={isExporting}
-        className={`flex items-center gap-2 px-4 h-10 rounded-full font-semibold text-sm shadow-sm border transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed ${
-          showMenu
-            ? "bg-amber-100/90 text-amber-800 border-amber-200"
-            : "bg-white/80 text-stone-600 border-stone-200/60 hover:bg-white hover:text-stone-900 hover:shadow-md backdrop-blur-md"
-        }`}
-      >
-        {isExporting ? (
-          <Loader2 className="size-4 shrink-0 animate-spin" />
-        ) : (
-          <Download className="size-4 shrink-0" />
-        )}
-        <span className="hidden sm:inline tracking-wide min-w-max">
-          {isExporting ? "Đang xuất..." : "Xuất file"}
-        </span>
-      </button>
+    <MotionConfig reducedMotion="user">
+      <div className="relative">
+        <button
+          onClick={handleExport}
+          disabled={isExporting}
+          className="flex items-center gap-2 px-4 h-10 rounded-full font-semibold text-base shadow-sm border border-border bg-surface text-secondary hover:text-primary hover:shadow-md transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {isExporting ? (
+            <Loader2 className="size-4 shrink-0 animate-spin" />
+          ) : (
+            <Download className="size-4 shrink-0" />
+          )}
+          <span className="hidden sm:inline tracking-wide min-w-max">
+            {isExporting ? "Đang lưu…" : "Lưu ảnh"}
+          </span>
+        </button>
 
-      <AnimatePresence>
-        {showMenu && !isExporting && (
-          <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.95 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
-            className="absolute top-full right-0 sm:right-auto sm:left-0 mt-2 w-48 bg-white/90 backdrop-blur-xl rounded-2xl shadow-xl border border-stone-200/60 py-2 z-50 overflow-hidden"
-          >
-            <button
-              onClick={() => handleExport("png")}
-              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-stone-700 hover:text-amber-700 hover:bg-amber-50 transition-colors text-left"
+        <AnimatePresence>
+          {error && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: -10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: -10 }}
+              className="absolute top-full right-0 mt-2 w-64 p-3 bg-neutral border border-border rounded-lg shadow-lg z-50 flex flex-col gap-1"
             >
-              <FileImage className="size-4" />
-              Lưu thành Ảnh (PNG)
-            </button>
-            <button
-              onClick={() => handleExport("pdf")}
-              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-stone-700 hover:text-amber-700 hover:bg-amber-50 transition-colors text-left"
-            >
-              <FileText className="size-4" />
-              Lưu thành PDF
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: -10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: -10 }}
-            className="absolute top-full right-0 mt-2 w-64 p-3 bg-red-50 border border-red-200 rounded-lg shadow-lg z-50 flex flex-col gap-1"
-          >
-            <div className="flex items-start justify-between">
-              <div className="flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
-                <span className="text-sm font-medium text-red-800 leading-snug">
-                  {error}
-                </span>
+              <div className="flex items-start justify-between">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-(--son) mt-0.5 shrink-0" />
+                  <span className="text-base font-medium text-(--son) leading-snug">
+                    {error}
+                  </span>
+                </div>
+                <button
+                  onClick={() => setError(null)}
+                  className="text-(--son) hover:text-(--son) transition-colors shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                onClick={() => setError(null)}
-                className="text-red-400 hover:text-red-600 transition-colors shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </MotionConfig>
   );
 }

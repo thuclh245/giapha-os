@@ -4,6 +4,11 @@ import { ViewMode } from "@/components/ViewToggle";
 import { useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 
+function resolveView(v: string | null): ViewMode {
+  return v === "list" || v === "tree" || v === "mindmap" || v === "bubble"
+    ? v
+    : "hall";
+}
 interface MemberListViewState {
   memberModalId: string | null;
   setMemberModalId: (id: string | null) => void;
@@ -42,9 +47,8 @@ export function MemberListProvider({
   const [showAvatar, setShowAvatar] = useState<boolean>(
     () => initialShowAvatar ?? searchParams.get("avatar") !== "hide",
   );
-  const [view, setViewState] = useState<ViewMode>(
-    () => initialView ?? (searchParams.get("view") as ViewMode | null) ?? "list",
-  );
+  // Lấy thẳng từ địa chỉ, để khung hình, nút dưới và bộ lọc luôn đổi cùng một lượt.
+  const view = resolveView(searchParams.get("view") ?? initialView ?? null);
   const [rootId, setRootIdState] = useState<string | null>(
     () => initialRootId ?? searchParams.get("rootId") ?? null,
   );
@@ -58,9 +62,6 @@ export function MemberListProvider({
 
       const avatarParam = sp.get("avatar");
       setShowAvatar(avatarParam !== "hide");
-
-      const viewParam = sp.get("view") as ViewMode;
-      if (viewParam) setViewState(viewParam);
 
       const rootIdParam = sp.get("rootId");
       setRootIdState(rootIdParam);
@@ -100,7 +101,6 @@ export function MemberListProvider({
   };
 
   const setView = (v: ViewMode) => {
-    setViewState(v);
     if (typeof window !== "undefined") {
       const newUrl = new URL(window.location.href);
       newUrl.searchParams.set("view", v);
@@ -112,6 +112,8 @@ export function MemberListProvider({
     setRootIdState(id);
     if (typeof window !== "undefined") {
       const newUrl = new URL(window.location.href);
+      newUrl.searchParams.delete("id");
+      newUrl.searchParams.delete("chi");
       if (id) {
         newUrl.searchParams.set("rootId", id);
       } else {
@@ -148,15 +150,15 @@ export function useMemberListView(): MemberListViewState {
   if (context === undefined) {
     return {
       memberModalId: null,
-      setMemberModalId: () => { },
+      setMemberModalId: () => {},
       showCreateMember: false,
-      setShowCreateMember: () => { },
+      setShowCreateMember: () => {},
       showAvatar: true,
-      setShowAvatar: () => { },
+      setShowAvatar: () => {},
       view: "list",
-      setView: () => { },
+      setView: () => {},
       rootId: null,
-      setRootId: () => { },
+      setRootId: () => {},
     };
   }
   return context;
