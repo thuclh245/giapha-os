@@ -2,12 +2,24 @@
 
 import { uploadGalleryImage } from "@/utils/supabase/storage";
 import { createClient } from "@/utils/supabase/client";
-import { X, UploadCloud, Loader2 } from "lucide-react";
+import Image from "next/image";
 import { useState, useRef, useEffect } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import HopThoai from "../chung/HopThoai";
+import { CalendarDays } from "lucide-react";
+import styles from "../anh-gia-dinh/album.module.css";
 
 import { GalleryItem } from "@/types";
 
+function displayDate(value: string) {
+  return value.split("T")[0].split("-").reverse().join("/");
+}
+// Ngày chụp có thể bỏ trống. Dùng chính ô date để kiểm tra ngày như trước.
+function photoDate(text: string) {
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4,})$/.exec(text);
+  return match
+    ? [match[3], match[2].padStart(2, "0"), match[1].padStart(2, "0")].join("-")
+    : "";
+}
 interface UploadModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -22,67 +34,46 @@ export default function UploadModal({
   initialData,
 }: UploadModalProps) {
   const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [eventDate, setEventDate] = useState("");
+  const [preview, setPreview] = useState(initialData?.image_url || "");
+  const [title, setTitle] = useState(initialData?.title || "");
+  const [description, setDescription] = useState(
+    initialData?.description || "",
+  );
+  const [dateText, setDateText] = useState(
+    displayDate(initialData?.event_date || ""),
+  );
+  const eventDate = photoDate(dateText);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const dateInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Sync initialData when modal opens
-  useEffect(() => {
-    if (isOpen && initialData) {
-      setTitle(initialData.title);
-      setDescription(initialData.description || "");
-      setEventDate(initialData.event_date || "");
-      setPreview(initialData.image_url);
+  useEffect(
+    () => () => {
+      if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
+    },
+    [preview],
+  );
+  function choose(selected?: File) {
+    if (!selected) return;
+    if (
+      !selected.type.startsWith("image/") ||
+      selected.size > 10 * 1024 * 1024
+    ) {
+      setError("Chọn tệp ảnh tối đa 10 MB.");
+      return;
     }
-  }, [isOpen, initialData]);
-
-  // Prevent background scrolling when modal is open
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "unset";
-    }
-    return () => {
-      document.body.style.overflow = "unset";
-    };
-  }, [isOpen]);
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selected = e.target.files?.[0];
-    if (selected) {
-      if (selected.size > 10 * 1024 * 1024) {
-        setError("File size must be less than 10MB");
-        return;
-      }
-      setFile(selected);
-      const url = URL.createObjectURL(selected);
-      setPreview(url);
-      setError(null);
-    }
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
+    setFile(selected);
+    setPreview(URL.createObjectURL(selected));
+    setError(null);
+  }
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    const dropped = e.dataTransfer.files?.[0];
-    if (dropped && dropped.type.startsWith("image/")) {
-      setFile(dropped);
-      setPreview(URL.createObjectURL(dropped));
-      setError(null);
+    if (dateText && !dateInputRef.current?.value) {
+      setError("Ngày chụp không hợp lệ. Hãy nhập ngày/tháng/năm.");
+      return;
     }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
     if (!initialData && !file) {
       setError("Vui lòng chọn ảnh.");
       return;
@@ -115,7 +106,11 @@ export default function UploadModal({
         title,
         description: description || null,
         image_url: finalUrl,
-        event_date: eventDate || null,
+        event_date:
+          initialData?.event_date &&
+          displayDate(initialData.event_date) === dateText
+            ? initialData.event_date
+            : eventDate || null,
       };
 
       if (initialData) {
@@ -139,8 +134,8 @@ export default function UploadModal({
       // Success
       resetForm();
       onSuccess();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Đã xảy ra lỗi.");
+    } catch {
+      setError("Chưa lưu được ảnh. Hãy thử lại.");
     } finally {
       setIsUploading(false);
     }
@@ -148,10 +143,10 @@ export default function UploadModal({
 
   const resetForm = () => {
     setFile(null);
-    setPreview(null);
+    setPreview("");
     setTitle("");
     setDescription("");
-    setEventDate("");
+    setDateText("");
     setError(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -163,189 +158,134 @@ export default function UploadModal({
     onClose();
   };
 
-  const inputClasses =
-    "bg-white text-stone-900 placeholder-stone-500 block w-full rounded-xl border border-stone-300 shadow-sm focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 focus:bg-white text-sm px-4 py-3 transition-all outline-none!";
-
+  if (!isOpen) return null;
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-100 flex items-center justify-center p-4 sm:p-6 bg-stone-900/40 backdrop-blur-sm"
-        >
-          {/* Click-away backdrop */}
-          <div
-            className="absolute inset-0 cursor-pointer"
-            onClick={!isUploading ? handleClose : undefined}
+    <HopThoai
+      ten={initialData ? "Sửa ảnh" : "Thêm ảnh"}
+      dong={handleClose}
+      ban={isUploading}
+    >
+      <form
+        className={styles.edit}
+        onSubmit={handleSubmit}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          if (!isUploading) choose(e.dataTransfer.files[0]);
+        }}
+      >
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="chon-tep" htmlFor="photo-file">
+            Chọn ảnh
+            <input
+              id="photo-file"
+              ref={fileInputRef}
+              disabled={isUploading}
+              type="file"
+              accept="image/*"
+              onChange={(e) => choose(e.target.files?.[0])}
+            />
+          </label>
+          <span>{file?.name || "Hoặc thả ảnh vào đây · tối đa 10 MB"}</span>
+        </div>
+        {preview && (
+          <div>
+            <Image
+              unoptimized
+              width={800}
+              height={500}
+              src={preview}
+              alt="Ảnh xem trước"
+            />
+            <button
+              type="button"
+              className="nut"
+              onClick={() => {
+                setFile(null);
+                setPreview("");
+                if (fileInputRef.current) fileInputRef.current.value = "";
+              }}
+            >
+              Bỏ chọn ảnh
+            </button>
+          </div>
+        )}
+        {error && (
+          <p role="alert" className="loi">
+            {error}
+          </p>
+        )}
+        <label className="nhan" htmlFor="photo-title">
+          Tên ảnh
+          <input
+            id="photo-title"
+            className="o-nhap mt-1 font-normal"
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
           />
-
-          <motion.div
-            layout
-            initial={{ scale: 0.96, opacity: 0, y: 15 }}
-            animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.96, opacity: 0, y: 15 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
-            className="relative bg-white/95 backdrop-blur-2xl rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col border border-stone-200"
+        </label>
+        <div className="relative">
+          <label className="nhan" htmlFor="photo-date">
+            Ngày chụp (nếu nhớ)
+          </label>
+          <input
+            id="photo-date"
+            className="o-nhap pr-14"
+            placeholder="Ngày/tháng/năm"
+            value={dateText}
+            onChange={(e) => setDateText(e.target.value)}
+          />
+          <div className="absolute bottom-0 right-0 grid size-12 place-items-center focus-within:outline-2">
+            <CalendarDays aria-hidden />
+            <input
+              ref={dateInputRef}
+              type="date"
+              aria-label="Chọn ngày chụp trên lịch"
+              className="absolute inset-0 size-full cursor-pointer opacity-0"
+              value={eventDate}
+              onClick={(e) => {
+                try {
+                  e.currentTarget.showPicker?.();
+                } catch {
+                  /* Dùng bộ chọn mặc định. */
+                }
+              }}
+              onChange={(e) => setDateText(displayDate(e.target.value))}
+            />
+          </div>
+        </div>
+        <label className="nhan" htmlFor="photo-description">
+          Chú thích
+          <textarea
+            id="photo-description"
+            className="o-nhap mt-1 font-normal"
+            rows={3}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </label>
+        <div className="hang-nut">
+          <button
+            type="button"
+            className="nut"
+            disabled={isUploading}
+            onClick={handleClose}
           >
-            {/* Sticky Header Actions */}
-            <div className="absolute top-4 right-4 sm:top-5 sm:right-5 z-20 flex items-center gap-2">
-              <button
-                onClick={handleClose}
-                disabled={isUploading}
-                className="size-10 flex items-center justify-center bg-stone-100/80 text-stone-600 rounded-full hover:bg-stone-200 hover:text-stone-900 shadow-sm border border-stone-200/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                aria-label="Đóng"
-              >
-                <X className="size-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto custom-scrollbar px-4 sm:px-8 pt-16 pb-8">
-              <h2 className="text-xl font-serif font-bold text-stone-800 mb-6">
-                {initialData
-                  ? "Chỉnh sửa hình ảnh"
-                  : "Thêm vào Phòng trưng bày"}
-              </h2>
-
-              <form
-                id="upload-form"
-                onSubmit={handleSubmit}
-                className="space-y-6"
-              >
-                {/* Image Upload Area */}
-                <div
-                  className={`border-2 border-dashed rounded-2xl p-8 text-center transition-colors cursor-pointer
-                    ${preview ? "border-stone-200 bg-stone-50" : "border-stone-300 hover:border-pink-400 hover:bg-pink-50/50"}`}
-                  onClick={() => !preview && fileInputRef.current?.click()}
-                  onDragOver={handleDragOver}
-                  onDrop={handleDrop}
-                >
-                  {preview ? (
-                    <div className="relative inline-block w-full">
-                      <img
-                        src={preview}
-                        alt="Preview"
-                        className="max-h-64 object-contain mx-auto rounded-lg shadow-sm"
-                      />
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setFile(null);
-                          setPreview(null);
-                        }}
-                        className="absolute top-2 right-2 p-1.5 bg-white/90 text-stone-700 hover:text-rose-600 rounded-full shadow-md backdrop-blur-sm"
-                      >
-                        <X className="size-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center space-y-3">
-                      <div className="p-4 bg-stone-100 rounded-full text-stone-400">
-                        <UploadCloud className="size-8" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-stone-700">
-                          Kéo thả ảnh vào đây, hoặc click để chọn
-                        </p>
-                        <p className="text-xs text-stone-500 mt-1">
-                          Hỗ trợ JPG, PNG, WEBP (Max 10MB)
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handleFileChange}
-                  />
-                </div>
-
-                {error && (
-                  <div className="p-3 bg-rose-50 text-rose-600 text-sm rounded-xl border border-rose-100">
-                    {error}
-                  </div>
-                )}
-
-                {/* Fields */}
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-semibold text-stone-700 mb-1.5">
-                      Tiêu đề ảnh / Sự kiện{" "}
-                      <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      className={inputClasses}
-                      placeholder="Ví dụ: Lễ mừng thọ ông nội"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-semibold text-stone-700 mb-1.5">
-                      Ngày diễn ra
-                    </label>
-                    <input
-                      type="date"
-                      value={eventDate}
-                      onChange={(e) => setEventDate(e.target.value)}
-                      className={inputClasses}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-semibold text-stone-700 mb-1.5">
-                      Nội dung kỷ niệm
-                    </label>
-                    <textarea
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      rows={3}
-                      className={`${inputClasses} resize-none`}
-                      placeholder="Kể lại câu chuyện đằng sau bức ảnh..."
-                    />
-                  </div>
-                </div>
-
-                <div className="pt-4 flex justify-end gap-3 border-t border-stone-100">
-                  <button
-                    type="button"
-                    onClick={handleClose}
-                    disabled={isUploading}
-                    className="btn"
-                  >
-                    Hủy bỏ
-                  </button>
-                  <button
-                    type="submit"
-                    form="upload-form"
-                    disabled={isUploading || (!initialData && !file) || !title}
-                    className="btn-primary flex items-center gap-2"
-                  >
-                    {isUploading ? (
-                      <>
-                        <Loader2 className="size-4 animate-spin" />
-                        Đang lưu...
-                      </>
-                    ) : initialData ? (
-                      "Lưu thay đổi"
-                    ) : (
-                      "Lưu hình ảnh"
-                    )}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+            Hủy
+          </button>
+          <button
+            className="nut chinh"
+            disabled={isUploading || (!initialData && !file) || !title}
+          >
+            {isUploading
+              ? "Đang lưu…"
+              : initialData
+                ? "Lưu thay đổi"
+                : "Thêm ảnh"}
+          </button>
+        </div>
+      </form>
+    </HopThoai>
   );
 }

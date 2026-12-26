@@ -1,10 +1,10 @@
 "use client";
 
 import { GalleryItem } from "@/types";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import GalleryGrid from "./GalleryGrid";
 import UploadModal from "./modal/UploadModal";
-import { Plus } from "lucide-react";
+import styles from "./anh-gia-dinh/album.module.css";
 import { useRouter } from "next/navigation";
 
 export default function GalleryClient({
@@ -14,15 +14,11 @@ export default function GalleryClient({
   initialItems: GalleryItem[];
   isAdmin: boolean;
 }) {
-  const [items, setItems] = useState<GalleryItem[]>(initialItems);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const items = initialItems.filter((item) => !removed.includes(item.id));
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<GalleryItem | null>(null);
   const router = useRouter();
-
-  // Sync with server items when they change
-  useEffect(() => {
-    setItems(initialItems);
-  }, [initialItems]);
 
   const handleUploadSuccess = () => {
     setIsModalOpen(false);
@@ -32,7 +28,7 @@ export default function GalleryClient({
   };
 
   const handleDeleteSuccess = (deletedId: string) => {
-    setItems((prev) => prev.filter((item) => item.id !== deletedId));
+    setRemoved((prev) => [...prev, deletedId]);
     router.refresh();
   };
 
@@ -43,26 +39,17 @@ export default function GalleryClient({
 
   const handleCloseModal = () => {
     setIsModalOpen(false);
-    setTimeout(() => setEditingItem(null), 300); // clear after animation
+    setEditingItem(null);
   };
 
   return (
-    <>
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-8 sm:mb-12">
-        <div className="flex items-center gap-3">
-          <div>
-            <h1 className="title">Phòng trưng bày</h1>
-            <p className="text-stone-500 mt-2 text-sm sm:text-base ">
-              Lưu giữ những kỷ niệm và khoảnh khắc đáng nhớ
-            </p>
-          </div>
-        </div>
-        <button onClick={() => setIsModalOpen(true)} className="btn-primary">
-          <Plus className="size-5" />
-          Thêm hình ảnh
+    <div className={items.length ? styles.album : styles.empty}>
+      <div className={styles.bar}>
+        <h1>Ảnh gia đình</h1>
+        <button onClick={() => setIsModalOpen(true)} className="nut chinh">
+          {items.length ? "Thêm ảnh" : "Thêm ảnh đầu tiên"}
         </button>
       </div>
-
       <GalleryGrid
         items={items}
         isAdmin={isAdmin}
@@ -70,12 +57,14 @@ export default function GalleryClient({
         onDeleteSuccess={handleDeleteSuccess}
       />
 
-      <UploadModal
-        isOpen={isModalOpen}
-        onClose={handleCloseModal}
-        onSuccess={handleUploadSuccess}
-        initialData={editingItem}
-      />
-    </>
+      {isModalOpen && (
+        <UploadModal
+          isOpen={isModalOpen}
+          onClose={handleCloseModal}
+          onSuccess={handleUploadSuccess}
+          initialData={editingItem}
+        />
+      )}
+    </div>
   );
 }

@@ -1,11 +1,35 @@
 "use client";
 
+import HopThoai, { useXacNhan } from "./chung/HopThoai";
+import { createClient } from "@/utils/supabase/client";
 import { GalleryItem } from "@/types";
 import { useState } from "react";
-import { X, CalendarDays, Maximize2 } from "lucide-react";
-import dayjs from "dayjs";
-
-import { createClient } from "@/utils/supabase/client";
+import Image from "next/image";
+import styles from "./anh-gia-dinh/album.module.css";
+const dateFormat = new Intl.DateTimeFormat("vi-VN", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  dateStyle: "short",
+});
+function date(value: string | null) {
+  return value && Number.isFinite(Date.parse(value))
+    ? dateFormat.format(new Date(value))
+    : "Ảnh chưa ghi ngày";
+}
+function Photo({ item }: { item: GalleryItem }) {
+  const [failed, setFailed] = useState(false);
+  return failed || !item.image_url ? (
+    <span className="block p-8 text-center">Không mở được ảnh</span>
+  ) : (
+    <Image
+      unoptimized
+      width={1200}
+      height={800}
+      src={item.image_url}
+      alt=""
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 interface GalleryGridProps {
   items: GalleryItem[];
@@ -20,19 +44,31 @@ export default function GalleryGrid({
   onEdit,
   onDeleteSuccess,
 }: GalleryGridProps) {
-  const [selectedItem, setSelectedItem] = useState<GalleryItem | null>(null);
+  const [hoi, hop] = useXacNhan();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const handleDelete = async (item: GalleryItem) => {
-    if (!confirm("Bạn có chắc chắn muốn xóa hình ảnh này?")) return;
+    if (
+      !(await hoi({
+        ten: item.title ? `Xóa ảnh “${item.title}”?` : "Xóa ảnh này?",
+        noi: "Không thể hoàn tác.",
+        nut: "Xóa",
+      }))
+    )
+      return;
     setIsDeleting(true);
     try {
       const supabase = createClient();
 
       // Delete from storage if possible
-      const fileName = item.image_url.split("/").pop();
+      let fileFailed = false;
+      const fileName = item.image_url?.split("/").pop();
       if (fileName) {
-        await supabase.storage.from("gallery").remove([fileName]);
+        const { error } = await supabase.storage
+          .from("gallery")
+          .remove([fileName]);
+        fileFailed = !!error;
       }
 
       // Delete from db
@@ -42,153 +78,132 @@ export default function GalleryGrid({
         .eq("id", item.id);
       if (error) throw error;
 
-      setSelectedItem(null);
+      if (fileFailed)
+        await hoi({
+          ten: "Đã gỡ ảnh khỏi album nhưng chưa xóa được tệp ảnh.",
+          chiBao: true,
+        });
+      setSelectedId(null);
       if (onDeleteSuccess) onDeleteSuccess(item.id);
     } catch (err) {
       console.error("Error deleting gallery item", err);
-      alert("Đã xảy ra lỗi khi xóa hình ảnh.");
+      await hoi({ ten: "Chưa xóa được ảnh. Hãy thử lại.", chiBao: true });
     } finally {
       setIsDeleting(false);
     }
   };
 
-  if (!items || items.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 px-4 text-center bg-white rounded-3xl border border-stone-100 shadow-sm">
-        <div className="size-20 bg-stone-50 rounded-full flex items-center justify-center mb-4 border border-stone-100">
-          <Maximize2 className="size-8 text-stone-300" />
-        </div>
-        <h3 className="text-xl font-bold text-stone-700 mb-2">
-          Chưa có hình ảnh nào
-        </h3>
-        <p className="text-stone-500 max-w-sm">
-          Hãy là người đầu tiên thêm hình ảnh để lưu giữ những kỷ niệm đẹp của
-          dòng họ.
-        </p>
-      </div>
-    );
+  if (!items.length) return <p>Nhà mình chưa có ảnh nào.</p>;
+  const ordered = [...items].sort((a, b) =>
+    a.event_date && b.event_date
+      ? b.event_date.localeCompare(a.event_date) ||
+        b.created_at.localeCompare(a.created_at)
+      : Number(!!b.event_date) - Number(!!a.event_date) ||
+        b.created_at.localeCompare(a.created_at),
+  );
+  const groups = new Map<string, GalleryItem[]>();
+  for (const item of ordered) {
+    const decade = Math.floor(Number(item.event_date?.slice(0, 4)) / 10) * 10;
+    const key = decade ? "Những năm " + decade : "Ảnh chưa ghi ngày";
+    const group = groups.get(key) ?? [];
+    group.push(item);
+    groups.set(key, group);
   }
-
+  const index = ordered.findIndex((item) => item.id === selectedId);
+  const current = ordered[index];
+  function move(step: number) {
+    if (!isDeleting)
+      setSelectedId(
+        ordered[(index + step + ordered.length) % ordered.length].id,
+      );
+  }
   return (
     <>
-      <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4 space-y-4">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            className="break-inside-avoid relative group rounded-2xl overflow-hidden bg-stone-100 cursor-pointer shadow-sm hover:shadow-xl transition-all duration-500"
-            onClick={() => setSelectedItem(item)}
-          >
-            {/* Image */}
-            <img
-              src={item.image_url}
-              alt={item.title}
-              className="w-full object-cover transition-transform duration-700 group-hover:scale-105"
-              loading="lazy"
-            />
-
-            {/* Overlay */}
-            <div className="absolute inset-0 bg-gradient-to-t from-stone-900/80 via-stone-900/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-5">
-              <div className="transform translate-y-4 group-hover:translate-y-0 transition-transform duration-300">
-                <h3 className="text-white font-bold text-lg leading-tight mb-1 line-clamp-2">
-                  {item.title}
-                </h3>
-                {item.event_date && (
-                  <p className="text-stone-300 text-sm flex items-center gap-1.5 font-medium">
-                    <CalendarDays className="size-3.5" />
-                    {dayjs(item.event_date).format("DD/MM/YYYY")}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Top Right Icon */}
-            <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-100">
-              <div className="p-2 bg-white/20 backdrop-blur-md rounded-full text-white">
-                <Maximize2 className="size-4" />
-              </div>
-            </div>
-          </div>
+      <div className={styles.book}>
+        {Array.from(groups, ([era, photos]) => (
+          <section key={era}>
+            <h2 className={era === "Ảnh chưa ghi ngày" ? "" : "so"}>{era}</h2>
+            {photos.map((item) => (
+              <button key={item.id} onClick={() => setSelectedId(item.id)}>
+                <Photo key={item.image_url} item={item} />
+                <strong>{item.title || "Ảnh gia đình"}</strong>
+                {item.event_date && <span>{date(item.event_date)}</span>}
+              </button>
+            ))}
+          </section>
         ))}
       </div>
-
-      {/* Lightbox Modal */}
-      {selectedItem && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/90 backdrop-blur-sm animate-in fade-in duration-200">
-          <button
-            onClick={() => setSelectedItem(null)}
-            className="absolute top-4 right-4 sm:top-8 sm:right-8 p-3 text-white/70 hover:text-white hover:bg-white/10 rounded-full transition-colors z-10"
+      <div className="wrap-anywhere">{hop}</div>
+      {current && (
+        <div
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft") move(-1);
+            if (e.key === "ArrowRight") move(1);
+          }}
+        >
+          <HopThoai
+            ten="Xem ảnh"
+            dong={() => setSelectedId(null)}
+            ban={isDeleting}
+            rong="64rem"
           >
-            <X className="size-6" />
-          </button>
-
-          <div className="flex flex-col lg:flex-row w-full max-w-6xl max-h-[90vh] bg-stone-950 rounded-2xl overflow-hidden shadow-2xl">
-            {/* Image Section */}
-            <div className="flex-1 relative flex items-center justify-center bg-black/50 p-4 min-h-[50vh] lg:min-h-0">
-              <img
-                src={selectedItem.image_url}
-                alt={selectedItem.title}
-                className="max-w-full max-h-[80vh] object-contain rounded-lg"
-              />
-            </div>
-
-            {/* Content Section */}
-            <div className="w-full lg:w-96 bg-white flex flex-col max-h-[40vh] lg:max-h-none overflow-y-auto">
-              <div className="p-6 sm:p-8 flex-1">
-                <h2 className="text-2xl font-bold text-stone-800 mb-4 leading-tight">
-                  {selectedItem.title}
-                </h2>
-
-                {selectedItem.event_date && (
-                  <div className="flex items-center gap-2 text-stone-500 font-medium mb-6 pb-6 border-b border-stone-100">
-                    <CalendarDays className="size-4" />
-                    <span>
-                      {dayjs(selectedItem.event_date).format("DD/MM/YYYY")}
-                    </span>
-                  </div>
+            <div className={styles.viewer}>
+              <div className={styles.bar}>
+                {items.length > 1 && (
+                  <button
+                    className="nut"
+                    disabled={isDeleting}
+                    onClick={() => move(-1)}
+                  >
+                    ← Trước
+                  </button>
                 )}
-
-                {selectedItem.description ? (
-                  <div className="prose prose-stone text-stone-600">
-                    <p className="whitespace-pre-wrap leading-relaxed">
-                      {selectedItem.description}
-                    </p>
-                  </div>
-                ) : (
-                  <p className="text-stone-400 italic">
-                    Không có nội dung mô tả.
-                  </p>
+                <span>
+                  {index + 1} / {items.length}
+                </span>
+                {items.length > 1 && (
+                  <button
+                    className="nut"
+                    disabled={isDeleting}
+                    onClick={() => move(1)}
+                  >
+                    Sau →
+                  </button>
                 )}
               </div>
-
-              <div className="p-6 bg-stone-50 border-t border-stone-100 text-xs text-stone-400 font-medium flex justify-between items-center">
-                <span>
-                  Đã thêm vào{" "}
-                  {dayjs(selectedItem.created_at).format("DD/MM/YYYY")}
-                </span>
-
+              <Photo key={current.id} item={current} />
+              <div className={styles.caption} aria-live="polite">
+                <strong>
+                  {current.title} · {date(current.event_date)}
+                </strong>
+                {current.description && <p>{current.description}</p>}
+              </div>
+              <div className={styles.bar}>
+                Đã thêm vào {date(current.created_at)}
                 {isAdmin && (
-                  <div className="flex gap-2">
+                  <>
                     <button
+                      className="nut"
+                      disabled={isDeleting}
                       onClick={() => {
-                        setSelectedItem(null);
-                        if (onEdit) onEdit(selectedItem);
+                        setSelectedId(null);
+                        onEdit?.(current);
                       }}
-                      className="px-4 py-2 bg-stone-100/80 text-stone-700 rounded-lg hover:bg-stone-200 hover:text-stone-900 font-medium text-sm transition-all shadow-sm"
                     >
                       Sửa
                     </button>
                     <button
-                      onClick={() => handleDelete(selectedItem)}
+                      className="nut text-(--son)"
                       disabled={isDeleting}
-                      className="px-4 py-2 bg-red-100 text-red-800 rounded-md hover:bg-red-200 font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                      onClick={() => handleDelete(current)}
                     >
-                      {isDeleting ? "Đang xóa..." : "Xóa"}
+                      {isDeleting ? "Đang xóa…" : "Xóa"}
                     </button>
-                  </div>
+                  </>
                 )}
               </div>
             </div>
-          </div>
+          </HopThoai>
         </div>
       )}
     </>
