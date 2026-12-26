@@ -1,15 +1,21 @@
 import type { Metadata } from "next";
-import { Inter, Playfair_Display } from "next/font/google";
+import { Charm, Inter, Playfair_Display } from "next/font/google";
 import config from "./config";
 import "./globals.css";
 
 const inter = Inter({
   subsets: ["latin", "vietnamese"],
-  variable: "--font-inter",
+  variable: "--sans",
 });
 const playfair = Playfair_Display({
   subsets: ["latin", "vietnamese"],
-  variable: "--font-playfair",
+  variable: "--serif",
+});
+/** Chữ bút lông, chỉ dùng cho tên gia phả. */
+const charm = Charm({
+  weight: "700",
+  subsets: ["latin", "vietnamese"],
+  variable: "--thu-phap",
 });
 export const metadata: Metadata = {
   title: config.siteName,
@@ -24,7 +30,7 @@ export default function RootLayout({
   return (
     <html lang="vi">
       <body
-        className={`${inter.variable} ${playfair.variable} font-sans antialiased relative`}
+        className={`${inter.variable} ${playfair.variable} ${charm.variable} font-sans antialiased relative`}
       >
         {children}
       </body>

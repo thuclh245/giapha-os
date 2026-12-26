@@ -1,18 +1,24 @@
-import { Loader2 } from "lucide-react";
+import Image from "next/image";
 
+/** Màn hình chờ: bông sen nổi trên mặt nước, vòng sóng lan nhẹ. Chỉ hiện khi phải đợi hơn 0,2 giây. */
 export default function LoadingComponent() {
   return (
-    <main className="max-w-5xl mx-auto flex-1 overflow-auto bg-stone-50/50 flex flex-col items-center justify-center p-4">
-      <div className="flex flex-col items-center justify-center space-y-4">
-        <div className="relative">
-          <div className="absolute inset-0 bg-amber-200/50 rounded-full blur-xl animate-pulse"></div>
-          <div className="relative bg-white p-4 rounded-2xl shadow-sm border border-stone-100">
-            <Loader2 className="size-8 text-amber-600 animate-spin" />
-          </div>
+    <main className="cho-mo">
+      <div role="status">
+        <div className="sen" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <Image
+            src="/giao-dien/pha-he/sen.webp"
+            width={384}
+            height={336}
+            alt=""
+            loading="eager"
+            unoptimized
+          />
         </div>
-        <p className="text-stone-500 font-medium animate-pulse">
-          Đang tải dữ liệu gia phả...
-        </p>
+        Đang mở gia phả…
       </div>
     </main>
   );

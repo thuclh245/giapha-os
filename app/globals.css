@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./giao-dien-moi.css";
 
 :root {
   --background: #ffffff;
@@ -10,8 +11,8 @@
   --color-foreground: var(--foreground);
 
   /* Typography */
-  --font-sans: var(--font-inter);
-  --font-serif: var(--font-playfair);
+  --font-sans: var(--sans);
+  --font-serif: var(--serif);
 
   --color-primary: #1c1917;
   --color-secondary: #57534e;
@@ -55,7 +56,7 @@ select {
 
 /* Design System Buttons */
 .btn-primary {
-  @apply inline-flex items-center justify-center shrink-0 gap-1.5 px-4 py-4 bg-primary text-surface rounded-xl hover:bg-[#292524] transition-all duration-300 font-medium hover:-translate-y-1 hover:shadow-soft-hover;
+  @apply inline-flex items-center justify-center shrink-0 gap-1.5 px-4 py-3 bg-primary text-surface rounded-xl hover:bg-[var(--primary-hover)] transition-all duration-300 font-medium hover:-translate-y-1 hover:shadow-soft-hover;
 }
 
 .btn-amber {
@@ -64,11 +65,11 @@ select {
 
 .btn-outline,
 .btn {
-  @apply inline-flex items-center justify-center shrink-0 gap-1.5 px-4 py-4 bg-transparent text-secondary rounded-xl border border-border hover:bg-neutral transition-all duration-300 font-medium hover:-translate-y-1 hover:shadow-soft-hover;
+  @apply inline-flex items-center justify-center shrink-0 gap-1.5 px-4 py-3 bg-transparent text-secondary rounded-xl border border-border hover:bg-neutral transition-all duration-300 font-medium hover:-translate-y-1 hover:shadow-soft-hover;
 }
 
 .btn-secondary {
-  @apply inline-flex items-center justify-center shrink-0 gap-1.5 px-4 py-4 bg-secondary text-surface rounded-xl hover:bg-stone-700 transition-all duration-300 font-medium hover:-translate-y-1 hover:shadow-soft-hover;
+  @apply inline-flex items-center justify-center shrink-0 gap-1.5 px-4 py-3 bg-secondary text-surface rounded-xl hover:bg-stone-700 transition-all duration-300 font-medium hover:-translate-y-1 hover:shadow-soft-hover;
 }
 
 .badge-error {
@@ -80,7 +81,7 @@ select {
 }
 
 .title {
-  @apply text-2xl sm:text-3xl font-serif font-bold text-primary;
+  @apply text-2xl sm:text-3xl tracking-tight font-serif font-bold text-primary;
 }
 
 /* Typography Overrides */

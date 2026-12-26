@@ -25,11 +25,14 @@ export function UserProvider({
   profile: Profile | null;
 }) {
   const supabase = useMemo(() => createClient(), []);
-  const isAdmin = profile?.role === "admin";
-  const isEditor = profile?.role === "editor" || isAdmin;
+  const isAdmin = !!profile?.is_active && profile.role === "admin";
+  const isEditor =
+    (!!profile?.is_active && profile.role === "editor") || isAdmin;
 
   return (
-    <UserContext.Provider value={{ user, profile, isAdmin, isEditor, supabase }}>
+    <UserContext.Provider
+      value={{ user, profile, isAdmin, isEditor, supabase }}
+    >
       {children}
     </UserContext.Provider>
   );

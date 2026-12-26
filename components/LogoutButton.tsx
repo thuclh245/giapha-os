@@ -23,13 +23,9 @@ export default function LogoutButton() {
   };
 
   return (
-    <button
-      onClick={handleLogout}
-      disabled={isLoggingOut}
-      className="flex items-center gap-2 w-full px-4 py-2.5 text-sm font-medium text-stone-700 hover:text-rose-700 hover:bg-rose-50 transition-colors"
-    >
+    <button onClick={handleLogout} disabled={isLoggingOut} className="nut">
       <LogOut className="size-4" />
-      {isLoggingOut ? "Đang xử lý..." : "Đăng xuất"}
+      {isLoggingOut ? "Đang đăng xuất…" : "Đăng xuất"}
     </button>
   );
 }
