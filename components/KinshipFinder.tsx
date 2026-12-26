@@ -1,23 +1,12 @@
 "use client";
 
 import { computeKinship } from "@/utils/kinshipHelpers";
-import { getAvatarBg } from "@/utils/styleHelprs";
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  ArrowLeftRight,
-  BookOpen,
-  GitMerge,
-  Info,
-  Search,
-  Sparkles,
-  Users,
-} from "lucide-react";
-import Image from "next/image";
+import styles from "./xung-ho/kinship.module.css";
+import HopThoai from "./chung/HopThoai";
+import Portrait from "./chung/ChanDung";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import DefaultAvatar from "./DefaultAvatar";
-import { FemaleIcon, MaleIcon } from "./GenderIcons";
-
+import { useUser } from "./UserProvider";
+import { useEffect, useMemo, useRef, useState } from "react";
 interface PersonNode {
   id: string;
   full_name: string;
@@ -26,6 +15,7 @@ interface PersonNode {
   birth_order: number | null;
   generation: number | null;
   is_in_law: boolean;
+  is_deceased: boolean;
   avatar_url?: string | null;
 }
 
@@ -40,254 +30,285 @@ interface Props {
   relationships: RelEdge[];
 }
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
-const getGenderStyle = (gender: string) => {
-  if (gender === "male") return "bg-sky-100 text-sky-600";
-  if (gender === "female") return "bg-rose-100 text-rose-600";
-  return "bg-stone-100 text-stone-600";
-};
+function defaultPair(persons: PersonNode[], relationships: RelEdge[]) {
+  const living = persons.filter((p) => !p.is_deceased);
+  const parents = new Map<string, string[]>();
+  for (const { type, person_a, person_b } of relationships) {
+    if (type !== "biological_child") continue;
+    const ids = parents.get(person_b) ?? [];
+    ids.push(person_a);
+    parents.set(person_b, ids);
+  }
 
-// ── Person selector dropdown ──────────────────────────────────────────────────
-function PersonSelector({
+  // Hai người cùng tổ tiên có thể ở hai nhánh khác nhau.
+  const first = new Map<string, { person: PersonNode; depth: number }>();
+  for (const person of living) {
+    const seen = new Set<string>();
+    const queue = [{ id: person.id, depth: 0 }];
+    for (const { id, depth } of queue) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const other = first.get(id);
+      if (!other) first.set(id, { person, depth });
+      else if (
+        person.generation != null && other.person.generation != null
+          ? person.generation !== other.person.generation
+          : depth !== other.depth
+      ) {
+        return [other.person, person];
+      }
+      for (const parent of parents.get(id) ?? []) {
+        queue.push({ id: parent, depth: depth + 1 });
+      }
+    }
+  }
+  return living.length >= 2 ? living : persons;
+}
+
+function short(p: PersonNode) {
+  return p.full_name.trim().split(/\s+/).at(-1) || "Người này";
+}
+function info(p: PersonNode) {
+  return (
+    <>
+      <Portrait key={p.id} person={p} />
+      <span>
+        <span className={styles.name}>{p.full_name || "Người này"}</span>
+        <span className={styles.meta}>
+          {[
+            p.gender === "male" ? "Nam" : p.gender === "female" ? "Nữ" : "",
+            p.generation != null && "Đời " + p.generation,
+            p.birth_year,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      </span>
+    </>
+  );
+}
+function normalize(value: string) {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replaceAll("đ", "d")
+    .trim();
+}
+function Picker({
   label,
-  selected,
-  onSelect,
-  persons,
-  disabledId,
+  person,
+  others,
+  select,
 }: {
   label: string;
-  selected: PersonNode | null;
-  onSelect: (p: PersonNode) => void;
-  persons: PersonNode[];
-  disabledId?: string;
+  person: PersonNode;
+  others: PersonNode[];
+  select: (id: string) => void;
 }) {
-  const [search, setSearch] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-
-  const filtered = useMemo(
-    () =>
-      persons
-        .filter(
-          (p) =>
-            p.id !== disabledId &&
-            p.full_name.toLowerCase().includes(search.toLowerCase()),
-        )
-        .slice(0, 20),
-    [persons, disabledId, search],
-  );
-
+  const term = normalize(query);
+  const matches = !open
+    ? []
+    : others.filter((p) =>
+        normalize(p.full_name + " " + (p.birth_year ?? "")).includes(term),
+      );
   return (
-    <div className="w-full flex-1 min-w-0 relative">
-      <p className="text-xs font-semibold text-stone-400 uppercase tracking-wider mb-2">
-        {label}
-      </p>
+    <>
       <button
-        onClick={() => setOpen((v) => !v)}
-        className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl border text-left transition-all ${selected
-          ? "bg-amber-50 border-amber-300 text-stone-800"
-          : "bg-white/80 border-stone-200 text-stone-400 hover:border-amber-200"
-          }`}
+        className={styles.pick}
+        aria-label={label + ", đang là " + person.full_name}
+        aria-haspopup="dialog"
+        onClick={() => {
+          setOpen(true);
+          setQuery("");
+        }}
       >
-        <div className="relative shrink-0">
-          <div
-            className={`size-10 rounded-full flex items-center justify-center text-sm font-bold text-white overflow-hidden ring-2 ring-white shadow-sm
-            ${selected ? getAvatarBg(selected.gender) : "bg-stone-100 text-stone-400"}`}
-          >
-            {selected ? (
-              selected.avatar_url ? (
-                <Image
-                  unoptimized
-                  src={selected.avatar_url}
-                  alt={selected.full_name}
-                  width={40}
-                  height={40}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <DefaultAvatar gender={selected.gender} size={40} />
-              )
-            ) : (
-              "?"
-            )}
-          </div>
-          {selected && (
-            <div
-              className={`absolute -bottom-1 -right-1 size-4 rounded-full ring-2 ring-white shadow-xs flex items-center justify-center ${getGenderStyle(selected.gender)}`}
-            >
-              {selected.gender === "male" ? (
-                <MaleIcon className="size-3" />
-              ) : selected.gender === "female" ? (
-                <FemaleIcon className="size-3" />
-              ) : null}
-            </div>
-          )}
-        </div>
-
-        <span className="font-semibold truncate">
-          {selected ? selected.full_name : "Chọn thành viên..."}
-        </span>
-        {selected?.birth_year && (
-          <span className="text-xs text-stone-400 shrink-0">
-            ({selected.birth_year})
-          </span>
-        )}
+        {info(person)}
+        <span className={styles.change}>Đổi người</span>
       </button>
-
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: 6, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.97 }}
-            transition={{ duration: 0.15 }}
-            className="absolute top-full mt-2 left-0 right-0 z-50 bg-white rounded-2xl shadow-xl border border-stone-200/60 overflow-hidden"
+      {open && (
+        <HopThoai ten={label} dong={() => setOpen(false)}>
+          <div
+            className={styles.chon}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              const target = e.target as HTMLElement;
+              if (target === input.current && e.key === "Enter") {
+                e.preventDefault();
+                list.current?.querySelector("button")?.click();
+                return;
+              }
+              if (
+                !["ArrowDown", "ArrowUp"].includes(e.key) ||
+                (target !== input.current && !list.current?.contains(target))
+              )
+                return;
+              e.preventDefault();
+              const down = e.key === "ArrowDown";
+              const next =
+                target === input.current
+                  ? down
+                    ? list.current?.firstElementChild
+                    : list.current?.lastElementChild
+                  : down
+                    ? target.nextElementSibling
+                    : target.previousElementSibling;
+              (next instanceof HTMLButtonElement
+                ? next
+                : input.current
+              )?.focus();
+            }}
           >
-            <div className="p-3 border-b border-stone-100">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-stone-400" />
-                <input
-                  autoFocus
-                  placeholder="Tìm tên..."
-                  className="w-full pl-9 pr-4 py-2 text-base sm:text-sm rounded-xl border border-stone-200 focus:outline-none focus:border-amber-400"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
+            <input
+              type="search"
+              ref={input}
+              autoFocus
+              className="o-nhap"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                list.current?.scrollTo(0, 0);
+              }}
+              placeholder="Tìm theo tên hoặc năm sinh"
+              aria-label="Tìm theo tên hoặc năm sinh"
+            />
+            <div className={styles.list} ref={list}>
+              {matches.map((p) => (
+                <button
+                  className={styles.member}
+                  key={p.id}
+                  onClick={() => {
+                    select(p.id);
+                    setOpen(false);
+                  }}
+                >
+                  {info(p)}
+                </button>
+              ))}
+              {!matches.length && "Không tìm thấy người phù hợp."}
             </div>
-            <div className="max-h-52 overflow-y-auto">
-              {filtered.length === 0 ? (
-                <p className="text-center py-6 text-sm text-stone-400">
-                  Không tìm thấy
-                </p>
-              ) : (
-                filtered.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => {
-                      onSelect(p);
-                      setOpen(false);
-                      setSearch("");
-                    }}
-                    className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-amber-50 transition-colors text-left"
-                  >
-                    <div className="relative shrink-0">
-                      <div
-                        className={`size-8 rounded-full flex items-center justify-center text-xs font-bold text-white overflow-hidden ring-1 ring-white shadow-xs
-                        ${getAvatarBg(p.gender)}`}
-                      >
-                        {p.avatar_url ? (
-                          <Image
-                            unoptimized
-                            src={p.avatar_url}
-                            alt={p.full_name}
-                            width={32}
-                            height={32}
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <DefaultAvatar gender={p.gender} size={32} />
-                        )}
-                      </div>
-                      <div
-                        className={`absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full ring-1 ring-white shadow-xs flex items-center justify-center ${getGenderStyle(p.gender)}`}
-                      >
-                        {p.gender === "male" ? (
-                          <MaleIcon className="size-2.5" />
-                        ) : p.gender === "female" ? (
-                          <FemaleIcon className="size-2.5" />
-                        ) : null}
-                      </div>
-                    </div>
-
-                    <span className="text-sm font-medium text-stone-700 truncate">
-                      {p.full_name}
-                    </span>
-                    {p.birth_year && (
-                      <span className="text-xs text-stone-400 ml-auto shrink-0">
-                        {p.birth_year}
-                      </span>
-                    )}
-                    {p.generation != null && (
-                      <span className="text-xs text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-md shrink-0">
-                        Đ.{p.generation}
-                      </span>
-                    )}
-                  </button>
-                ))
-              )}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+          </div>
+        </HopThoai>
+      )}
+    </>
   );
 }
 
-// ── Kinship reference table data ──────────────────────────────────────────────
-const KINSHIP_TERMS = [
-  {
-    relation: "Bố / Mẹ",
-    desc: "1 bậc trên (dòng trực hệ)",
-    example: "Bố, ba, má...",
-  },
-  {
-    relation: "Ông / Bà",
-    desc: "2 bậc trên (dòng trực hệ)",
-    example: "Ông nội, bà ngoại...",
-  },
-  {
-    relation: "Cụ / Kỵ / Sơ...",
-    desc: "3 bậc trên trở lên",
-    example: "Cụ cố, cụ kỵ...",
-  },
-  {
-    relation: "Con / Cháu / Chắt...",
-    desc: "Các bậc dưới trực hệ",
-    example: "Con, cháu, chắt, chít...",
-  },
-  {
-    relation: "Anh / Chị / Em họ",
-    desc: "Cùng thế hệ, khác nhánh",
-    example: "Dựa vào thứ bậc của nhánh bố/mẹ",
-  },
-  {
-    relation: "Bác / Chú / Cô",
-    desc: "Anh/chị/em của bố (Bên Nội)",
-    example: "Bác (anh), Chú (em trai), Cô (chị em gái)",
-  },
-  {
-    relation: "Cậu / Dì",
-    desc: "Anh/chị/em của mẹ (Bên Ngoại)",
-    example: "Cậu (anh em trai), Dì (chị em gái)",
-  },
-  {
-    relation: "Thím / Mợ / Dượng",
-    desc: "Vợ/chồng của chú, cậu, cô, dì",
-    example: "Thím (vợ chú), Mợ (vợ cậu), Dượng (chồng cô/dì)",
-  },
-];
+// Only draw recorded parent links to the ancestor named by computeKinship.
+function Chart({
+  persons,
+  relationships,
+  a,
+  b,
+  description,
+}: Props & { a: PersonNode; b: PersonNode; description: string }) {
+  const parents = new Map<string, string[]>();
+  for (const r of relationships)
+    if (r.type === "biological_child" || r.type === "adopted_child") {
+      const ids = parents.get(r.person_b) ?? [];
+      ids.push(r.person_a);
+      parents.set(r.person_b, ids);
+    }
+  function trace(start: string) {
+    const child = new Map<string, string | null>([[start, null]]);
+    for (const id of child.keys())
+      for (const parent of parents.get(id) ?? [])
+        if (!child.has(parent)) child.set(parent, id);
+    return child;
+  }
+  const left = trace(a.id),
+    right = trace(b.id);
+  const roots = persons.filter(
+    (p) =>
+      left.has(p.id) &&
+      right.has(p.id) &&
+      description.endsWith("(Tổ tiên chung: " + p.full_name + ")"),
+  );
+  const byId = new Map(persons.map((p) => [p.id, p]));
+  function member(p: PersonNode) {
+    return (
+      <div className={styles.member} key={p.id}>
+        <Portrait person={p} />
+        {p.full_name}
+      </div>
+    );
+  }
+  if (roots.length !== 1)
+    return description === "Quan hệ Hôn nhân" ? (
+      <div className={styles.row}>
+        {member(a)}
+        {member(b)}
+      </div>
+    ) : null;
+  const root = roots[0];
+  function branch(children: Map<string, string | null>) {
+    const nodes = [];
+    for (let id = children.get(root.id); id; id = children.get(id)) {
+      const p = byId.get(id);
+      if (!p) return null;
+      nodes.push(
+        <div className={styles.row} key={id}>
+          {member(p)}
+        </div>,
+      );
+    }
+    return nodes.length ? <div className={styles.branch}>{nodes}</div> : null;
+  }
+  const split = root !== a && root !== b;
+  const sharedParents = split
+    ? persons.filter(
+        (p) =>
+          p.id !== root.id &&
+          parents.get(left.get(root.id) ?? "")?.includes(p.id) &&
+          parents.get(right.get(root.id) ?? "")?.includes(p.id) &&
+          relationships.some(
+            (r) =>
+              r.type === "marriage" &&
+              ((r.person_a === root.id && r.person_b === p.id) ||
+                (r.person_b === root.id && r.person_a === p.id)),
+          ),
+      )
+    : [];
 
-// ── Regional kinship terms ────────────────────────────────────────────────────
-type RegionalTerm = {
-  reference: string;
-  other: string;
-};
-
-const REGIONAL_TERMS: RegionalTerm[] = [
-  { reference: "Bố", other: "ba, tía, thầy, bọ" },
-  { reference: "Mẹ", other: "má, mạ, u, bu, bầm" },
-  { reference: "Ông (nội / ngoại)", other: "ôn" },
-  { reference: "Bà (nội / ngoại)", other: "mệ" },
-  { reference: "Anh trai", other: "eng, anh hai" },
-  { reference: "Chị gái", other: "chị hai" },
-  { reference: "Em", other: "mi, út" },
-  { reference: "Bác gái (vợ bác)", other: "bác" },
-  { reference: "Cô (em gái bố)", other: "o" },
-  { reference: "Thím (vợ chú)", other: "mự" },
-  { reference: "Con rể", other: "rể" },
-  { reference: "Con dâu", other: "dâu" },
-  { reference: "Thông gia", other: "sui gia" },
-];
+  return (
+    <>
+      {split && <h3>Tổ tiên chung gần nhất</h3>}
+      <div className={styles.row + " " + (split ? styles.fork : "")}>
+        {member(root)}
+        {sharedParents.map(member)}
+      </div>
+      <div className={styles.branches}>
+        {branch(left)}
+        {branch(right)}
+      </div>
+    </>
+  );
+}
+/** Người, là ai, nơi khác gọi là gì. */
+const BANG = [
+  ["Bố", "Cha của mình", "ba, tía, thầy, bọ"],
+  ["Mẹ", "Mẹ của mình", "má, mạ, u, bu, bầm"],
+  ["Ông, bà", "Cha mẹ của bố hoặc mẹ", "ôn, mệ"],
+  ["Cụ, kỵ", "Từ ba đời trên trở lên", "cố, sơ"],
+  ["Bác", "Anh của bố, và vợ của bác", ""],
+  ["Chú", "Em trai của bố", ""],
+  ["Thím", "Vợ của chú", "mự"],
+  ["Cô", "Chị em gái của bố", "o"],
+  ["Cậu", "Anh em trai của mẹ", ""],
+  ["Mợ", "Vợ của cậu", ""],
+  ["Dì", "Chị em gái của mẹ", ""],
+  ["Dượng", "Chồng của cô hoặc dì", ""],
+  ["Anh trai", "Con trai sinh trước mình", "eng, anh hai"],
+  ["Chị gái", "Con gái sinh trước mình", "chị hai"],
+  ["Em", "Người sinh sau mình", "mi, út"],
+  ["Anh, chị, em họ", "Cùng đời, khác nhánh, theo thứ bậc của bố mẹ", ""],
+  ["Con, cháu, chắt, chít", "Các đời dưới, lần lượt", ""],
+  ["Thông gia", "Cha mẹ hai bên của đôi vợ chồng", "sui gia"],
+] as const;
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function KinshipFinder({ persons, relationships }: Props) {
@@ -328,19 +349,18 @@ export default function KinshipFinder({ persons, relationships }: Props) {
     }
   }, [p1Id, p2Id]);
 
-  const personA = useMemo(
-    () => persons.find((p) => p.id === p1Id) || null,
-    [persons, p1Id],
+  const { profile } = useUser();
+  const defaults = useMemo(
+    () => (p1Id || p2Id ? persons : defaultPair(persons, relationships)),
+    [persons, relationships, p1Id, p2Id],
   );
-  const personB = useMemo(
-    () => persons.find((p) => p.id === p2Id) || null,
-    [persons, p2Id],
-  );
-
-  const [showGuide, setShowGuide] = useState(false);
-  const [showReference, setShowReference] = useState(false);
-  const [showRegional, setShowRegional] = useState(false);
-
+  const personA =
+    persons.find((p) => p.id === (p1Id || (!p2Id && profile?.person_id))) ??
+    defaults.find((p) => p.id !== p2Id);
+  const personB =
+    persons.find((p) => p.id === p2Id && p !== personA) ??
+    defaults.find((p) => p !== personA);
+  const [mo, setMo] = useState<"so-do" | "bang" | null>(null);
   const updateUrl = (p1Id: string | null, p2Id: string | null) => {
     const params = new URLSearchParams(searchParams.toString());
     if (p1Id) params.set("p1", p1Id);
@@ -357,382 +377,121 @@ export default function KinshipFinder({ persons, relationships }: Props) {
     return computeKinship(personA, personB, persons, relationships);
   }, [personA, personB, persons, relationships]);
 
-  const swap = () => {
-    updateUrl(p2Id, p1Id);
-  };
-
+  const name = (p: PersonNode) =>
+    personA && personB && short(personA) === short(personB)
+      ? p.full_name
+      : short(p);
   return (
-    <div className="space-y-6">
-      {/* ── Selector row ── */}
-      <div className="bg-white/80 border border-stone-200/60 rounded-2xl p-4 sm:p-6 shadow-sm">
-        <div className="flex flex-col sm:flex-row items-center sm:items-end gap-3 sm:gap-4">
-          <PersonSelector
-            label="Thành viên A"
-            selected={personA}
-            onSelect={(p) => updateUrl(p.id, p2Id)}
-            persons={persons}
-            disabledId={personB?.id}
-          />
-          <button
-            onClick={swap}
-            title="Đổi chỗ"
-            className="size-10 shrink-0 sm:mb-0.5 flex items-center justify-center rounded-xl bg-stone-100 hover:bg-amber-100 hover:text-amber-600 text-stone-500 transition-all border border-stone-200"
-          >
-            <ArrowLeftRight className="size-4 rotate-90 sm:rotate-0" />
-          </button>
-          <PersonSelector
-            label="Thành viên B"
-            selected={personB}
-            onSelect={(p) => updateUrl(p1Id, p.id)}
-            persons={persons}
-            disabledId={personA?.id}
-          />
-        </div>
-      </div>
-
-      {/* ── Result ── */}
-      <AnimatePresence mode="wait">
-        {!personA || !personB ? (
-          <motion.div
-            key="empty"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="text-center py-16 text-stone-400"
-          >
-            <Users className="size-12 mx-auto mb-3 opacity-30" />
-            <p className="font-medium">Chọn hai thành viên để tính quan hệ</p>
-          </motion.div>
-        ) : result === null ? (
-          <motion.div key="same" className="text-center py-8 text-stone-400">
-            Hãy chọn hai người khác nhau.
-          </motion.div>
-        ) : (
-          <motion.div
-            key={`${personA.id}-${personB.id}`}
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.35 }}
-            className="space-y-4"
-          >
-            {/* Description badge */}
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl px-5 py-4 flex items-center gap-3">
-              <Sparkles className="size-5 text-amber-500 shrink-0" />
-              <p className="text-amber-800 font-semibold">
-                {result.description}
-              </p>
+    <div className={styles.page}>
+      <section className={styles.hero}>
+        <h1>Xưng hô</h1>
+        <p>Chọn hai người để xem cách gọi nhau.</p>
+      </section>
+      {personA && personB && result ? (
+        <>
+          <section className={styles.pair}>
+            <Picker
+              label="Chọn người thứ nhất"
+              person={personA}
+              others={persons.filter((p) => p !== personB)}
+              select={(id) => updateUrl(id, personB.id)}
+            />
+            <div className={styles.answer}>
+              <div role="status">
+                {result.distance < 0 ? (
+                  <h2>{result.description}</h2>
+                ) : (
+                  <>
+                    <h2>
+                      {name(personA)} gọi {name(personB)} là{" "}
+                      <b>{result.aCallsB}</b>
+                    </h2>
+                    <p>
+                      <strong>{name(personB)}</strong> gọi{" "}
+                      <strong>{name(personA)}</strong> là{" "}
+                      <b>{result.bCallsA}</b>
+                    </p>
+                  </>
+                )}
+              </div>
+              <div className={styles.tools}>
+                {result.pathLabels.length > 0 && (
+                  <button
+                    className="nut chinh"
+                    aria-haspopup="dialog"
+                    onClick={() => setMo("so-do")}
+                  >
+                    Sơ đồ quan hệ
+                  </button>
+                )}
+                <button
+                  className="nut"
+                  aria-haspopup="dialog"
+                  onClick={() => setMo("bang")}
+                >
+                  Bảng xưng hô
+                </button>
+              </div>
             </div>
-
-            {/* Main kinship cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <motion.div
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.1 }}
-                className="bg-white/90 border border-stone-200/60 rounded-2xl p-5 shadow-sm"
-              >
-                <p className="text-xs font-semibold uppercase tracking-wider text-stone-400 mb-3">
-                  {personA.full_name} gọi {personB.full_name} là
-                </p>
-                <p className="text-4xl font-serif font-bold text-amber-600 capitalize">
-                  {result.aCallsB}
-                </p>
-              </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.15 }}
-                className="bg-white/90 border border-stone-200/60 rounded-2xl p-5 shadow-sm"
-              >
-                <p className="text-xs font-semibold uppercase tracking-wider text-stone-400 mb-3">
-                  {personB.full_name} gọi {personA.full_name} là
-                </p>
-                <p className="text-4xl font-serif font-bold text-amber-600 capitalize">
-                  {result.bCallsA}
-                </p>
-              </motion.div>
+            <Picker
+              label="Chọn người thứ hai"
+              person={personB}
+              others={persons.filter((p) => p !== personA)}
+              select={(id) => updateUrl(personA.id, id)}
+            />
+          </section>
+        </>
+      ) : (
+        <p className="p-8">
+          Cần có hai người trong gia phả để xem cách xưng hô.
+        </p>
+      )}
+      {mo === "so-do" && result && personA && personB && (
+        <HopThoai ten="Sơ đồ quan hệ" dong={() => setMo(null)} rong="58rem">
+          <section className={styles.path}>
+            <Chart
+              persons={persons}
+              relationships={relationships}
+              a={personA}
+              b={personB}
+              description={result.description}
+            />
+            <div className="mt-4">
+              {result.pathLabels.map((label, i) => (
+                <p key={i}>{label}</p>
+              ))}
             </div>
-
-            {/* Path info */}
-            {result.pathLabels.length > 0 && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 0.25 }}
-                className="bg-stone-50 border border-stone-200/60 rounded-2xl px-6 py-5"
-              >
-                <div className="flex items-center gap-2 mb-4">
-                  <GitMerge className="size-4 text-stone-400" />
-                  <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">
-                    Phân tích con đường quan hệ
-                  </p>
-                </div>
-                <div className="space-y-4">
-                  {result.pathLabels.map((label, i) => (
-                    <div key={i} className="flex items-start gap-4">
-                      <div className="size-6 rounded-full bg-white border border-stone-200 flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
-                        <span className="text-[10px] font-bold text-stone-400">
-                          {i + 1}
-                        </span>
-                      </div>
-                      <p className="text-sm text-stone-600 leading-relaxed pt-1">
-                        {label}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-
-            {/* Disclaimer for ambiguous terms */}
             {(result.aCallsB.includes("/") ||
               result.aCallsB.includes("họ hàng")) && (
-                <p className="text-xs text-stone-400 italic px-1">
-                  * Danh xưng chính xác dựa trên giới tính, thứ tự sinh của các
-                  nhánh và vế Nội/Ngoại.
-                </p>
-              )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ── Guide & reference section ── */}
-      <div className="border-t border-stone-200/60 pt-6 space-y-4">
-        <div className="flex flex-wrap items-center gap-6">
-          <button
-            onClick={() => {
-              setShowGuide((v) => !v);
-              if (!showGuide) {
-                setShowReference(false);
-                setShowRegional(false);
-              }
-            }}
-            className={`flex items-center gap-2 text-sm font-semibold transition-colors ${showGuide ? "text-amber-600" : "text-stone-500 hover:text-amber-600"}`}
-          >
-            <Info className="size-4" />
-            Hướng dẫn sử dụng
-          </button>
-          <button
-            onClick={() => {
-              setShowReference((v) => !v);
-              if (!showReference) {
-                setShowGuide(false);
-                setShowRegional(false);
-              }
-            }}
-            className={`flex items-center gap-2 text-sm font-semibold transition-colors ${showReference ? "text-amber-600" : "text-stone-500 hover:text-amber-600"}`}
-          >
-            <BookOpen className="size-4" />
-            Bảng danh xưng
-          </button>
-          <button
-            onClick={() => {
-              setShowRegional((v) => !v);
-              if (!showRegional) {
-                setShowGuide(false);
-                setShowReference(false);
-              }
-            }}
-            className={`flex items-center gap-2 text-sm font-semibold transition-colors ${showRegional ? "text-amber-600" : "text-stone-500 hover:text-amber-600"}`}
-          >
-            <ArrowLeftRight className="size-4" />
-            Quy đổi danh xưng
-          </button>
-        </div>
-
-        <AnimatePresence mode="wait">
-          {showGuide && (
-            <motion.div
-              key="guide"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.25 }}
-              className="overflow-hidden"
-            >
-              <div className="space-y-5 pb-2">
-                {/* How it works */}
-                <div className="bg-blue-50/60 border border-blue-100 rounded-2xl p-5">
-                  <p className="text-sm font-bold text-blue-700 flex items-center gap-2 mb-3">
-                    <Info className="size-4" />
-                    Cách hoạt động
-                  </p>
-                  <ol className="space-y-2 text-sm text-blue-800">
-                    <li className="flex gap-2">
-                      <span className="font-bold shrink-0">1.</span>
-                      Hệ thống xây dựng đồ thị gia phả từ toàn bộ quan hệ huyết
-                      thống và hôn nhân.
-                    </li>
-                    <li className="flex gap-2">
-                      <span className="font-bold shrink-0">2.</span>
-                      Tìm <strong>Tổ tiên chung gần nhất (LCA)</strong> để xác
-                      định khoảng cách thế hệ.
-                    </li>
-                    <li className="flex gap-2">
-                      <span className="font-bold shrink-0">3.</span>
-                      Xác định <strong>vế Nội/Ngoại</strong> dựa trên giới tính
-                      của tổ tiên tại điểm rẽ nhánh.
-                    </li>
-                    <li className="flex gap-2">
-                      <span className="font-bold shrink-0">4.</span>
-                      So sánh <strong>thứ bậc (seniority)</strong> giữa các
-                      nhanh từ tổ tiên chung để quyết định quan hệ
-                      &quot;Anh/Em&quot; hoặc &quot;Bác/Chú&quot;.
-                    </li>
-                    <li className="flex gap-2">
-                      <span className="font-bold shrink-0">5.</span>
-                      Tra bảng danh xưng tiếng Việt chuyên sâu bao gồm cả các
-                      mối quan hệ thông qua hôn nhân.
-                    </li>
-                  </ol>
-                </div>
-
-                {/* Data requirements */}
-                <div className="bg-amber-50/60 border border-amber-100 rounded-2xl p-5">
-                  <p className="text-sm font-bold text-amber-700 flex items-center gap-2 mb-2">
-                    <Info className="size-4" />
-                    Yêu cầu dữ liệu để kết quả chính xác
-                  </p>
-                  <ul className="space-y-1.5 text-sm text-amber-800">
-                    <li className="flex gap-2">
-                      <span className="text-amber-400 shrink-0">•</span>
-                      Nhập đầy đủ quan hệ <strong>Bố/Mẹ - Con</strong> và{" "}
-                      <strong>Kết hôn</strong>.
-                    </li>
-                    <li className="flex gap-2">
-                      <span className="text-amber-400 shrink-0">•</span>
-                      <strong>Giới tính</strong> chính xác để phân biệt Cô/Dì,
-                      Chú/Cậu.
-                    </li>
-                    <li className="flex gap-2">
-                      <span className="text-amber-400 shrink-0">•</span>
-                      <strong>Thứ tự sinh (Birth Order)</strong> là yếu tố then
-                      chốt để phân định thứ bậc Anh/Em trong dòng họ.
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {showReference && (
-            <motion.div
-              key="reference"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.25 }}
-              className="overflow-hidden"
-            >
-              <div className="space-y-5 pb-2">
-                {/* Reference table */}
-                <div className="bg-white/80 border border-stone-200/60 rounded-2xl overflow-hidden">
-                  <div className="px-5 py-3 border-b border-stone-100 bg-stone-50/50">
-                    <p className="text-sm font-bold text-stone-600">
-                      Bảng danh xưng tham khảo
-                    </p>
-                  </div>
-                  <div className="divide-y divide-stone-100">
-                    {KINSHIP_TERMS.map((row) => (
-                      <div
-                        key={row.relation}
-                        className="flex items-start gap-4 px-5 py-3"
-                      >
-                        <span className="text-sm font-bold text-amber-700 w-48 shrink-0">
-                          {row.relation}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm text-stone-600">{row.desc}</p>
-                          <p className="text-xs text-stone-400 mt-0.5">
-                            {row.example}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {showRegional && (
-            <motion.div
-              key="regional"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.25 }}
-              className="overflow-hidden"
-            >
-              <div className="space-y-5 pb-2">
-                {/* Regional Reference table */}
-                <div className="bg-white/80 border border-stone-200/60 rounded-2xl overflow-hidden">
-                  <div className="px-5 py-3 border-b border-stone-100 bg-stone-50/50">
-                    <p className="text-sm font-bold text-stone-600">
-                      Danh xưng các khu vực ở Việt Nam vô cùng phong phú và đa dạng, dưới đây là một số ví dụ:
-                    </p>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left">
-                      <thead className="bg-stone-50/30 text-stone-500 text-xs uppercase tracking-wider border-b border-stone-100">
-                        <tr>
-                          <th className="px-5 py-3 font-semibold text-emerald-700 w-1/2 border-r border-stone-100">
-                            Tham Chiếu
-                          </th>
-                          <th className="px-5 py-3 font-semibold text-amber-700 w-1/2">
-                            Cách gọi khác
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-stone-100">
-                        {REGIONAL_TERMS.map((row, i) => (
-                          <tr
-                            key={i}
-                            className="hover:bg-stone-50/50 transition-colors"
-                          >
-                            <td className="px-5 py-3 font-bold text-stone-700 capitalize border-r border-stone-100/50">
-                              {row.reference}
-                            </td>
-                            <td className="px-5 py-3 text-stone-600 capitalize">
-                              {row.other}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* Fun facts */}
-                <div className="bg-blue-50/60 border border-blue-100 rounded-2xl p-5">
-                  <p className="text-sm font-bold text-blue-700 flex items-center gap-2 mb-4">
-                    <Info className="size-4" />
-                    Một số lưu ý thú vị
-                  </p>
-                  <div className="mt-5 pt-4 border-t border-blue-200/50">
-                    <p className="font-bold text-blue-900">
-                      Hệ thống xưng hô Việt rất &quot;vai vế&quot;
-                    </p>
-                    <p className="mt-2 leading-relaxed">
-                      Tiếng Việt không chỉ phân biệt{" "}
-                      <strong>tuổi, giới tính, bên nội/ngoại</strong> mà còn
-                      phân biệt{" "}
-                      <strong>
-                        thứ bậc trong gia đình, lớn/nhỏ hơn cha mẹ, quan hệ qua
-                        hôn nhân
-                      </strong>
-                      . Nên đây là một trong những hệ thống danh xưng phức tạp
-                      nhất châu Á.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+              <p>
+                Cách gọi còn tùy giới tính, thứ tự sinh và bên nội hay ngoại.
+              </p>
+            )}
+          </section>
+        </HopThoai>
+      )}
+      {mo === "bang" && (
+        <HopThoai ten="Bảng xưng hô" dong={() => setMo(null)} rong="48rem">
+          <table className={"bang-lua " + styles.bang}>
+            <thead>
+              <tr>
+                <th>Gọi là</th>
+                <th>Người đó là</th>
+                <th>Nơi khác gọi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {BANG.map(([goi, la, khac]) => (
+                <tr key={goi}>
+                  <td>{goi}</td>
+                  <td>{la}</td>
+                  <td>{khac}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </HopThoai>
+      )}
     </div>
   );
 }

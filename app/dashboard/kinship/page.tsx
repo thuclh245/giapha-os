@@ -1,39 +1,19 @@
+import { giaPha } from "@/utils/gia-pha";
+
 import KinshipFinder from "@/components/KinshipFinder";
-import { getSupabase } from "@/utils/supabase/queries";
 
 export const metadata = {
-  title: "Tra cứu danh xưng",
+  title: "Xưng hô",
 };
 
 export default async function KinshipPage() {
-  const supabase = await getSupabase();
-
-  const { data: persons } = await supabase
-    .from("persons")
-    .select(
-      "id, full_name, gender, birth_year, birth_order, generation, is_in_law, avatar_url, note",
-    )
-    .order("birth_year", { ascending: true, nullsFirst: false });
-
-  const { data: relationships } = await supabase
-    .from("relationships")
-    .select("type, person_a, person_b");
-
+  const shown = await giaPha();
   return (
-    <div className="flex-1 w-full relative flex flex-col pb-12">
-      <div className="w-full relative z-20 py-6 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto">
-        <h1 className="title">Tra cứu danh xưng</h1>
-        <p className="text-stone-500 mt-1 text-sm">
-          Chọn hai thành viên để tự động tính cách gọi theo quan hệ gia phả
-        </p>
-      </div>
-
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 w-full flex-1">
-        <KinshipFinder
-          persons={persons ?? []}
-          relationships={relationships ?? []}
-        />
-      </main>
-    </div>
+    <main className="w-full min-w-0 flex-1">
+      <KinshipFinder
+        persons={shown.persons}
+        relationships={shown.relationships}
+      />
+    </main>
   );
 }

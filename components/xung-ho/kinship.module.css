@@ -1,0 +1,285 @@
+.page {
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-family: var(--sans);
+}
+.hero {
+  background: url(/giao-dien/xung-ho/tranh.webp) center 61% / cover;
+  text-align: left;
+  padding: 3svh 5vw;
+}
+.hero p {
+  margin-top: 0.5rem;
+  max-width: 41vw;
+  font-size: var(--chu-3);
+}
+.pair {
+  display: grid;
+  grid-template-columns: 24% 52% 24%;
+  align-items: center;
+  padding: 1rem 4vw;
+  background: color-mix(in srgb, var(--tertiary) 13%, var(--neutral));
+  border-top: 3px solid var(--tertiary);
+}
+.pick :global(.chan-dung) {
+  width: min(10vw, 16svh);
+  height: min(10vw, 16svh);
+  margin: 0 auto 0.85rem;
+}
+.name {
+  display: block;
+  font-weight: 600;
+}
+.pick .name,
+.answer p {
+  font-size: var(--chu-3);
+}
+.pick:hover .name {
+  text-decoration: underline;
+}
+.meta {
+  display: block;
+  color: var(--secondary);
+  margin-top: 0.2rem;
+  font-size: var(--chu-nho);
+}
+.change {
+  display: inline-block;
+  color: var(--primary);
+  font-weight: 600;
+  margin-top: 0.45rem;
+  text-decoration: underline var(--tertiary);
+  text-underline-offset: 0.23em;
+}
+.answer {
+  padding-inline: 1rem;
+}
+.answer p {
+  margin-top: 0.6rem;
+}
+.answer b {
+  color: var(--son);
+}
+.answer .why {
+  font-size: var(--chu-nho);
+  color: var(--secondary);
+  margin: 1rem auto 0;
+  max-width: 42em;
+  text-wrap: balance;
+}
+.path {
+  text-align: center;
+}
+.row,
+.branches {
+  display: flex;
+  justify-content: center;
+}
+.row {
+  gap: 1.4rem;
+  flex-wrap: wrap;
+}
+.member {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  text-align: left;
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 600;
+}
+.path .member {
+  font-size: var(--chu-nho);
+  color: var(--secondary);
+}
+.branch {
+  width: 50%;
+  position: relative;
+}
+.branch + .branch:before,
+.branch:first-child:nth-last-child(2):before {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 50%;
+  border-top: 2px solid var(--tertiary);
+}
+.branch:first-child:before {
+  left: 50%;
+}
+.branch + .branch:before {
+  right: 50%;
+}
+.branch .row:before,
+.fork:after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 2rem;
+  border-left: 2px solid var(--tertiary);
+}
+.branch .row,
+.fork {
+  position: relative;
+  padding-top: 2rem;
+}
+.fork {
+  padding: 0 0 2rem;
+}
+.fork:after {
+  top: auto;
+  bottom: 0;
+}
+.list {
+  height: 48svh;
+  overflow: auto;
+}
+.list button {
+  padding: 0.65rem;
+  width: 100%;
+  border-bottom: 1px solid var(--lua-vien);
+}
+.list button:hover,
+.list button:focus-visible {
+  background: var(--lua-nen);
+  outline-offset: -3px;
+}
+@media (max-width: 1050px) {
+  .pair {
+    padding-inline: 1vw;
+  }
+  .path .member {
+    flex-direction: column;
+    text-align: center;
+    gap: 0.4rem;
+  }
+}
+@media (max-width: 760px) {
+  .hero {
+    min-height: 48vw;
+    padding: 6vw 0 0 4vw;
+    background-position: center;
+  }
+  .hero p {
+    display: none;
+  }
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 1.4rem 2vw;
+    gap: 1.45rem 0;
+    align-items: start;
+  }
+  .pick :global(.chan-dung) {
+    width: 24vw;
+    height: 24vw;
+  }
+  .answer {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .row {
+    gap: 0.5rem;
+  }
+  .pick .name {
+    font-size: var(--chu-than);
+  }
+}
+@media (min-width: 761px) {
+  .page {
+    display: grid;
+    grid-template-rows: 40% minmax(0, 1fr);
+    height: calc(100svh - var(--cao-dau));
+  }
+  .hero {
+    background-position: center 43%;
+  }
+  .pair {
+    overflow: auto;
+    align-items: safe center;
+  }
+  .pick,
+  .answer {
+    min-width: 0;
+  }
+}
+@media (min-width: 761px) and (max-width: 860px) {
+  .page {
+    height: calc(100svh - var(--cao-dau) - 4.4rem);
+  }
+}
+.page {
+  background: color-mix(in srgb, var(--tertiary) 13%, var(--neutral));
+}
+.hero h1 {
+  color: var(--son);
+}
+.change {
+  background: var(--lua-the);
+  border: 1px solid var(--lua-vien);
+  border-radius: 12px;
+  padding: 0.55rem 0.9rem;
+  font-size: 1rem;
+  text-decoration: none;
+  color: var(--son);
+}
+.tools {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.6rem;
+}
+.chon input {
+  margin-bottom: 0.75rem;
+}
+.path h3 {
+  margin-bottom: 1rem;
+  font-size: var(--chu-3);
+  color: var(--son);
+}
+.bang td {
+  vertical-align: top;
+}
+.bang td:first-child {
+  font: 700 1.15rem/1.4 var(--serif);
+  color: var(--son);
+}
+@media (max-width: 760px) {
+  .change {
+    padding-inline: 0.5rem;
+  }
+}
+.pick {
+  border-radius: 20px;
+}
+.path p {
+  text-wrap: balance;
+}
+/* Điện thoại: cách gọi nơi khác nằm ngay dưới lời giải thích. */
+@media (max-width: 560px) {
+  .bang thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .bang tr {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    padding: 0.6rem 0;
+    border-top: 1px solid var(--lua-vien);
+  }
+  .bang tr:first-child {
+    border: 0;
+  }
+  .bang td {
+    padding: 0;
+    border: 0;
+  }
+  .bang td:first-child {
+    grid-row: 1/3;
+  }
+  .bang td:last-child:not(:empty)::before {
+    content: "Nơi khác: ";
+    color: var(--secondary);
+  }
+}
