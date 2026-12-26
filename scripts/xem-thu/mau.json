@@ -1,0 +1,59 @@
+{
+  "people": [
+    ["tin","Nguyễn Văn Tín","male",1868,null,null,1941,2,12,"Cụ Đồ Tín","cu-ong-1",1,null,null,null],
+    ["luu","Trần Thị Lựu","female",1872,null,null,1949,9,8,null,"cu-ba-1",1,"tin",null,null],
+    ["can","Nguyễn Văn Cẩn","male",1894,null,null,1968,11,20,null,"cu-ong-3",2,null,"tin",1],
+    ["hoa","Lê Thị Hòa","female",1898,null,null,1975,5,3,null,"cu-ba-3",2,"can","tin",1],
+    ["phuc","Nguyễn Văn Phúc","male",1922,null,null,1995,7,15,null,"cu-ong-5",3,null,"can",1],
+    ["lien","Vũ Thị Liên","female",1926,null,null,2010,12,26,null,"cu-ba-5",3,"phuc","can",1],
+    ["minh","Nguyễn Văn Minh","male",1950,3,14,null,null,null,null,"ong-3",4,null,"phuc",1],
+    ["thanh","Đặng Thị Thanh","female",1953,9,2,null,null,null,null,"ba-1",4,"minh","phuc",1],
+    ["duc","Nguyễn Minh Đức","male",1978,12,27,null,null,null,null,"ong-2",5,null,"minh",1],
+    ["ha","Tạ Thu Hà","female",1981,5,19,null,null,null,null,"ba-1",5,"duc","minh",1],
+    ["bao","Nguyễn Gia Bảo","male",2008,1,6,null,null,null,null,"be-trai",6,null,"duc",1],
+    ["an","Nguyễn Khánh An","female",2012,6,30,null,null,null,null,"be-gai",6,null,"duc",2],
+    ["mai","Nguyễn Thị Mai","female",1982,10,11,null,null,null,null,"ba-3",5,null,"minh",2],
+    ["huong","Nguyễn Thị Hương","female",1955,2,8,null,null,null,null,"ba-3",4,null,"phuc",2],
+    ["son","Nguyễn Văn Sơn","male",1958,null,null,2021,4,6,null,"cu-ong-3",4,null,"phuc",3],
+    ["kim","Lý Thị Kim","female",1961,null,null,null,null,null,null,"ba-2",4,"son","phuc",3],
+    ["quan","Nguyễn Hồng Quân","male",1988,4,21,null,null,null,null,"nam",5,null,"son",1],
+    ["yen","Nguyễn Thị Yến","female",1992,null,null,null,null,null,null,null,5,null,"son",2],
+    ["tho","Nguyễn Văn Thọ","male",1928,null,null,1972,8,18,null,"ong-1",3,null,"can",2],
+    ["man","Hoàng Thị Mận","female",1932,null,null,2019,3,2,null,"cu-ba-6",3,"tho","can",2],
+    ["hai","Nguyễn Văn Hải","male",1960,7,3,null,null,null,null,"ong-2",4,null,"tho",1],
+    ["ngoc","Đinh Thị Ngọc","female",1963,null,null,null,null,null,null,null,4,"hai","tho",1],
+    ["huy","Nguyễn Quang Huy","male",1990,1,16,null,null,null,null,"nam-2",5,null,"hai",1],
+    ["ngan","Võ Bảo Ngân","female",1992,null,null,null,null,null,null,null,5,"huy","hai",1],
+    ["khoi","Nguyễn Minh Khôi","male",2020,2,25,null,null,null,null,"be-trai",6,null,"huy",1],
+    ["luong","Nguyễn Văn Lương","male",1899,null,null,1972,1,10,null,"cu-ong-2",2,null,"tin",2],
+    ["nhan","Phạm Thị Nhàn","female",1903,null,null,1981,6,22,null,"cu-ba-2",2,"luong","tin",2],
+    ["khanh","Nguyễn Văn Khánh","male",1931,null,null,2008,10,5,null,"cu-ong-6",3,null,"luong",1],
+    ["sen","Bùi Thị Sen","female",1936,null,null,null,null,null,null,"cu-ba-1",3,"khanh","luong",1],
+    ["dung","Nguyễn Văn Dũng","male",1965,8,9,null,null,null,null,"ong-1",4,null,"khanh",1],
+    ["thu","Phan Thị Thu","female",1968,null,null,null,null,null,null,null,4,"dung","khanh",1],
+    ["dat","Nguyễn Tiến Đạt","male",1995,11,12,null,null,null,null,"nam",5,null,"dung",1],
+    ["trang","Nguyễn Thu Trang","female",1999,12,28,null,null,null,null,null,5,null,"dung",2],
+    ["lan","Nguyễn Thị Lan","female",1970,4,5,null,null,null,null,"ba-2",4,null,"khanh",2],
+    ["tuan","Cao Văn Tuấn","male",1967,null,null,null,null,null,null,null,4,"lan","khanh",2],
+    ["hien","Nguyễn Thị Hiền","female",1940,null,null,null,null,null,null,null,3,null,"luong",2],
+    ["bao2","Trịnh Văn Bảo","male",1935,null,null,2015,5,14,null,null,3,"hien","luong",2],
+    ["duyen","Nguyễn Thị Duyên","female",1905,null,null,1988,12,9,null,"cu-ba-4",2,null,"tin",3],
+    ["quy","Đỗ Văn Quý","male",1901,null,null,1970,8,1,null,"cu-ong-4",2,"duyen","tin",3]
+  ],
+  "events": [
+  {
+    "id": "hop-ho",
+    "name": "Họp họ đầu xuân",
+    "content": "Chúc thọ các cụ, trao thưởng con cháu học giỏi.",
+    "event_date": "2027-02-09",
+    "location": "Từ đường họ Nguyễn"
+  },
+  {
+    "id": "tao-mo",
+    "name": "Tảo mộ cuối năm",
+    "content": "Hẹn nhau ở cổng nghĩa trang lúc 7 giờ sáng.",
+    "event_date": "2027-01-24",
+    "location": "Nghĩa trang làng"
+  }
+]
+}

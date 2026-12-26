@@ -1,0 +1,10 @@
+{
+  "admin": {
+    "email": "admin@example.test",
+    "password": "5wOuV7gLtzkxZwx4En1JexEM"
+  },
+  "member": {
+    "email": "member@example.test",
+    "password": "tDkk70wTomFMBZFfpHnB9wb0"
+  }
+}
