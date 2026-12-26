@@ -1,37 +1,44 @@
 "use client";
 
 import { deleteMemberProfile } from "@/app/actions/member";
-import { AlertCircle, X } from "lucide-react";
+import { useXacNhan } from "./chung/HopThoai";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { useState } from "react";
 
 interface DeleteMemberButtonProps {
   memberId: string;
+  memberName: string;
   className?: string;
 }
 
 export default function DeleteMemberButton({
   memberId,
+  memberName,
   className = "",
 }: DeleteMemberButtonProps) {
+  const [hoi, hop] = useXacNhan();
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleDelete = async () => {
     if (
-      !window.confirm(
-        "Bạn có chắc chắn muốn xoá hồ sơ này không? Hành động này không thể hoàn tác.",
-      )
-    ) {
+      !(await hoi({
+        ten: `Xóa hồ sơ của ${memberName}?`,
+        noi: "Không thể hoàn tác.",
+        nut: "Xóa",
+      }))
+    )
       return;
-    }
-
     setIsDeleting(true);
     setError(null);
     try {
       const result = await deleteMemberProfile(memberId);
       if (result?.error) {
-        setError(result.error);
+        setError(
+          result.error.includes("Admin")
+            ? "Bạn không có quyền xóa hồ sơ."
+            : result.error,
+        );
         setIsDeleting(false);
         return;
       }
@@ -41,36 +48,27 @@ export default function DeleteMemberButton({
         throw err;
       }
       console.error("Delete failed:", err);
-      setError(
-        err instanceof Error ? err.message : "Đã xảy ra lỗi khi xoá hồ sơ.",
-      );
+      setError("Chưa xóa được hồ sơ. Hãy thử lại.");
       setIsDeleting(false);
     }
   };
 
   return (
-    <div className={`relative ${className}`}>
+    <div className={`relative wrap-anywhere ${className}`}>
+      {hop}
       <button
+        type="button"
         onClick={handleDelete}
         disabled={isDeleting}
-        className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-4 bg-red-100 text-red-800 rounded-xl hover:bg-red-200 font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:-translate-y-1 hover:shadow-soft-hover transition-all duration-300"
+        className="nut text-(--son)"
       >
         {isDeleting ? "Đang xoá..." : "Xoá hồ sơ"}
       </button>
 
       {error && (
-        <div className="absolute right-0 top-full mt-2 w-72 p-3 bg-red-50 border border-red-200 rounded-lg shadow-lg z-50 animate-in fade-in slide-in-from-top-2 duration-200">
-          <div className="flex items-start gap-2 text-sm text-red-800">
-            <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
-            <div className="flex-1 pr-4">{error}</div>
-            <button
-              onClick={() => setError(null)}
-              className="absolute top-2 right-2 text-red-400 hover:text-red-600 transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <p role="alert" className="loi mt-2">
+          {error}
+        </p>
       )}
     </div>
   );
