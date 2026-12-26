@@ -1,0 +1,51 @@
+.box.box {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  justify-content: stretch;
+}
+.box .row.row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0;
+  position: relative;
+}
+.box .row input[type="text"] {
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 2.75rem 0.5rem 0.5rem;
+  font-size: 1rem;
+  min-height: 3rem;
+}
+.row .picker.picker {
+  position: absolute;
+  right: 0;
+  width: 2.75rem;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  justify-content: center;
+}
+.picker:focus-within {
+  outline: 2px solid var(--primary);
+}
+.picker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.box p {
+  color: var(--son);
+  font-size: 1rem;
+}
+
+.box:not([data-field]) {
+  width: 11rem;
+  flex: 1 1 11rem;
+}
+.box input:focus-visible {
+  outline: 2px solid var(--primary);
+}

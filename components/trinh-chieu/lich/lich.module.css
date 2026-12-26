@@ -1,0 +1,238 @@
+.stage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: color-mix(in srgb, var(--tertiary) 9%, var(--neutral));
+}
+.sheet {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  width: min(100%, 177.77778dvh);
+  aspect-ratio: 16/9;
+  overflow: hidden;
+  color: var(--primary);
+  text-align: center;
+  font-family: var(--sans);
+  font-variant-numeric: lining-nums proportional-nums;
+}
+.art,
+.sheet::before,
+.sheet::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+}
+.art {
+  z-index: -2;
+  background: center / 100% 100% no-repeat;
+}
+.sheet::before {
+  z-index: -1;
+  background:
+    radial-gradient(
+      ellipse 29% 58% at 32% 39%,
+      color-mix(in srgb, var(--neutral) 78%, transparent) 35%,
+      transparent 84%
+    ),
+    linear-gradient(
+      to right,
+      transparent 41%,
+      color-mix(
+          in srgb,
+          color-mix(in srgb, var(--tertiary) 9%, var(--neutral)) 63%,
+          transparent
+        )
+        56%
+    );
+}
+.sheet::after {
+  inset: 1cqw;
+  border: 0.24cqw double var(--son);
+  opacity: 0.42;
+}
+/* Tranh ngày lễ rậm hơn: thêm quầng lụa sau tên tháng. */
+.sheet[data-hoi] h1 {
+  background: radial-gradient(
+    ellipse closest-side at 50% 50%,
+    color-mix(in srgb, var(--neutral) 86%, transparent) 45%,
+    transparent
+  );
+}
+.sheet[data-hoi]::after {
+  opacity: 0.92;
+}
+.sheet :is(h1, h2, time),
+.moon header > b {
+  font: 700 3cqw/1.2 var(--serif);
+  font-variant-numeric: lining-nums proportional-nums;
+}
+.sun,
+.moon {
+  position: absolute;
+  font-size: 1.72cqw;
+  line-height: 1.38;
+  font-weight: 500;
+}
+.sun {
+  top: 5cqw;
+  left: 12cqw;
+  width: 40cqw;
+}
+.sun h1 {
+  text-transform: uppercase;
+}
+.sun h1 span {
+  font: 600 2.2cqw var(--sans);
+}
+.sun time {
+  display: block;
+  color: var(--son);
+  font-size: 22cqw;
+  line-height: 1.04;
+}
+.sun h2,
+.rule {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1cqw;
+}
+.sun h2 {
+  font-size: 4cqw;
+}
+.sun h2::before,
+.sun h2::after,
+.rule::before,
+.rule::after {
+  content: "";
+  flex: 1;
+  height: 0.26cqw;
+  border-block: 0.07cqw solid var(--son);
+  opacity: 0.7;
+}
+.sun h2::before,
+.sun h2::after {
+  max-width: 6cqw;
+}
+.sun p,
+.sun strong {
+  display: block;
+  padding: 0.65cqw 1cqw;
+  background: radial-gradient(
+    ellipse closest-side,
+    color-mix(
+      in srgb,
+      color-mix(in srgb, var(--tertiary) 9%, var(--neutral)) 62%,
+      transparent
+    ),
+    transparent
+  );
+  white-space: pre-line;
+  text-wrap: balance;
+  font-weight: 600;
+}
+.sun strong {
+  color: var(--son);
+  font-size: 2.1cqw;
+  font-weight: 750;
+}
+.sun strong span,
+.moon aside p {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sun:has(strong) time {
+  font-size: 19cqw;
+}
+.sheet[data-hoi] .sun h2 {
+  color: var(--son);
+}
+.moon {
+  inset: 2.4cqw 4cqw 2.4cqw 54cqw;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+}
+.moon header {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  text-align: left;
+  font-size: 1.5cqw;
+}
+.moon header > b {
+  font-size: 10cqw;
+  line-height: 1;
+  color: var(--son);
+}
+.moon i {
+  display: inline-block;
+  width: 8cqw;
+  height: 8cqw;
+  background: var(--son);
+  mask: center / contain no-repeat;
+}
+.moon em {
+  font-style: normal;
+  color: var(--son);
+  font-weight: 700;
+}
+.moon em::before {
+  content: "";
+  display: inline-block;
+  width: 1.1cqw;
+  height: 1.1cqw;
+  margin-inline: 0.8cqw 0.4cqw;
+  border: 0.13cqw solid currentColor;
+  border-radius: 50%;
+}
+.moon em[data-ram]::before {
+  background: currentColor;
+}
+.chi i {
+  width: 3.4cqw;
+  height: 3.4cqw;
+  vertical-align: bottom;
+  margin-right: 0.7cqw;
+}
+.chi h2,
+.rule {
+  color: var(--son);
+}
+.chi h2,
+.moon .rule {
+  margin-bottom: 0.45cqw;
+}
+.hours {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  font-size: 1.65cqw;
+  line-height: 1.65;
+}
+.notes {
+  border-top: 0.08cqw solid var(--son);
+  padding-top: 0.6cqw;
+  font-size: 1.58cqw;
+  line-height: 1.48;
+}
+.sheet small {
+  font-size: 1.3cqw;
+}
+.moon aside p {
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .art {
+    animation: breathe 100s ease-in-out infinite alternate;
+  }
+}
+@keyframes breathe {
+  to {
+    transform: scale(1.025);
+  }
+}
