@@ -32,7 +32,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env
-.env.local
+.env.*
+!.env.example
 
 # vercel
 .vercel
@@ -48,3 +49,40 @@ next-env.d.ts
 skills-lock.json
 
 /data
+
+# python
+.venv/
+__pycache__/
+
+# ---- Đồ làm riêng, không thuộc app ----
+
+# cấu hình và skill của Claude
+/.claude/
+
+# trang và ảnh thử thiết kế
+/app/demo-*/
+/app/(di-san)/
+/app/lang-viet/
+/components/demo-van-hoa/
+/public/demo-van-hoa/
+/public/di-san/
+
+# ảnh mẫu cho lệnh npm run xem-thu
+/public/giao-dien/xem-thu/
+
+# ảnh tự làm chưa dùng tới và ghi chú prompt, nghiên cứu
+/public/giao-dien/danh-sach/noi.webp
+/public/giao-dien/lich/hien-nha.webp
+/public/giao-dien/pha-he/trang-sach.webp
+PROMPTS.md
+NGHIEN-CUU.md
+
+# dữ liệu gia phả thật và tài liệu cá nhân
+giapha-*.json
+*.csv
+*.ged
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.pdf
