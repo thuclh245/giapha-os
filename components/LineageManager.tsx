@@ -347,7 +347,7 @@ export default function LineageManager({
       for (let i = 0; i < changedOnly.length; i += CHUNK) {
         const chunk = changedOnly.slice(i, i + CHUNK);
         // Update each person individually (Supabase doesn't support bulk upsert with different values easily)
-        await Promise.all(
+        const results = await Promise.all(
           chunk.map((u) =>
             supabase
               .from("persons")
@@ -356,13 +356,20 @@ export default function LineageManager({
                 birth_order: u.new_birth_order,
                 is_in_law: u.new_is_in_law,
               })
-              .eq("id", u.id),
+              .eq("id", u.id)
+              .select("id")
+              .single(),
           ),
         );
+        // Supabase trả lỗi chứ không ném, phải tự xem từng kết quả.
+        const failed = results.find((r) => r.error);
+        if (failed) throw failed.error;
       }
       setApplied(true);
     } catch {
-      setError("Lỗi khi cập nhật dữ liệu.");
+      setError(
+        "Chưa cập nhật đủ, một phần có thể đã lưu. Tải lại trang rồi tính thử lại.",
+      );
     } finally {
       setApplying(false);
     }
