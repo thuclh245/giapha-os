@@ -1,23 +1,54 @@
 "use client";
 
+import { tinhTrang } from "@/utils/deceased";
 import { Gender, Person } from "@/types";
 import { createClient } from "@/utils/supabase/client";
-import { AnimatePresence, motion, Variants } from "framer-motion";
-import {
-  AlertCircle,
-  Briefcase,
-  Image as ImageIcon,
-  Loader2,
-  Lock,
-  MapPin,
-  Phone,
-  Settings2,
-  Trash2,
-  User,
-} from "lucide-react";
+import ChanDung from "./chung/ChanDung";
 import { Lunar, Solar } from "lunar-javascript";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+
+const dateParts = [
+  { key: "day", label: "Ngày", max: 31 },
+  { key: "month", label: "Tháng", max: 12 },
+  { key: "year", label: "Năm", max: undefined },
+] as const;
+
+type DatePart = (typeof dateParts)[number]["key"];
+function DateFields({
+  title,
+  values,
+  change,
+}: {
+  title: string;
+  values: Record<DatePart, number | "">;
+  change: (key: DatePart, value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <fieldset className="min-w-0">
+      <legend className="nhan">{title}</legend>
+      <div className="grid grid-cols-3 gap-2">
+        {dateParts.map(({ key, label, max }) => (
+          <div key={key} className="min-w-0">
+            <label className="nhan font-normal" htmlFor={id + key}>
+              {label}
+            </label>
+            <input
+              className="o-nhap px-2"
+              id={id + key}
+              type="number"
+              min={max ? 1 : undefined}
+              max={max}
+              value={values[key]}
+              onChange={(e) => change(key, e.target.value)}
+            />
+          </div>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 interface MemberFormProps {
   initialData?: Person;
@@ -76,7 +107,7 @@ export default function MemberForm({
   );
 
   const [isDeceased, setIsDeceased] = useState<boolean>(
-    initialData?.is_deceased || false,
+    initialData ? tinhTrang(initialData) === "mat" : false,
   );
   const [isInLaw, setIsInLaw] = useState<boolean>(
     initialData?.is_in_law || false,
@@ -89,7 +120,9 @@ export default function MemberForm({
     initialData?.generation || "",
   );
 
-  const [avatarUrl, setAvatarUrl] = useState(initialData?.avatar_url || "");
+  const savedId = useRef(isEditing ? initialData?.id : undefined);
+  const savedAvatar = useRef(initialData?.avatar_url ?? null);
+  const [removeAvatar, setRemoveAvatar] = useState(false);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(
     initialData?.avatar_url || null,
@@ -101,9 +134,7 @@ export default function MemberForm({
   const [phoneNumber, setPhoneNumber] = useState(
     initialData?.phone_number ?? "",
   );
-  const [occupation, setOccupation] = useState(
-    initialData?.occupation ?? "",
-  );
+  const [occupation, setOccupation] = useState(initialData?.occupation ?? "");
   const [currentResidence, setCurrentResidence] = useState(
     initialData?.current_residence ?? "",
   );
@@ -188,6 +219,7 @@ export default function MemberForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     setError(null);
 
@@ -292,7 +324,7 @@ export default function MemberForm({
     }
 
     try {
-      let currentAvatarUrl = avatarUrl;
+      const previousAvatar = savedAvatar.current;
 
       // Update person data helper to avoid duplication
       const getPersonData = (url: string | null) => ({
@@ -328,54 +360,30 @@ export default function MemberForm({
         note: note || null,
       });
 
-      let currentPersonId = initialData?.id;
+      let currentPersonId = savedId.current;
 
       // For a new member, we must insert first to get the ID for the avatar filename
-      if (!isEditing || !currentPersonId) {
+      if (!currentPersonId) {
         const { data: newPerson, error: createError } = await supabase
           .from("persons")
-          .insert(getPersonData(currentAvatarUrl || null))
+          .insert(getPersonData(previousAvatar))
           .select()
           .single();
         if (createError) throw createError;
         currentPersonId = newPerson.id;
+        savedId.current = currentPersonId;
       } else {
         // Update existing member info first
         const { error: updateError } = await supabase
           .from("persons")
-          .update(getPersonData(currentAvatarUrl || null))
-          .eq("id", currentPersonId);
+          .update(getPersonData(previousAvatar))
+          .eq("id", currentPersonId)
+          .select("id")
+          .single();
         if (updateError) throw updateError;
       }
 
-      // 2. Handle Avatar Upload if a new file is selected (now we have currentPersonId)
-      if (avatarFile && currentPersonId) {
-        const fileExt = avatarFile.name.split(".").pop();
-        const slugName = slugify(fullName);
-        const fileName = `${currentPersonId}_${slugName}.${fileExt}`;
-        const filePath = `${fileName}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from("avatars")
-          .upload(filePath, avatarFile, { upsert: true });
-
-        if (uploadError) throw uploadError;
-
-        const {
-          data: { publicUrl },
-        } = supabase.storage.from("avatars").getPublicUrl(filePath);
-
-        currentAvatarUrl = publicUrl;
-
-        // Update the person with the final avatar URL
-        const { error: updateAvatarError } = await supabase
-          .from("persons")
-          .update({ avatar_url: currentAvatarUrl })
-          .eq("id", currentPersonId);
-        if (updateAvatarError) throw updateAvatarError;
-      }
-
-      // 3. Upsert private data (only if admin and currentPersonId exists)
+      // Upsert private data (only if admin and currentPersonId exists)
       if (isAdmin && currentPersonId) {
         const normalizedData = {
           person_id: currentPersonId,
@@ -404,6 +412,68 @@ export default function MemberForm({
           if (error) throw error;
         }
       }
+      // Giữ đường dẫn cũ cho đến khi cả hồ sơ và thông tin riêng đã lưu.
+      if (avatarFile || removeAvatar) {
+        const storage = supabase.storage.from("avatars");
+        let nextUrl: string | null = null;
+        if (avatarFile) {
+          const extension = avatarFile.name
+            .split(".")
+            .pop()
+            ?.replace(/[^a-z0-9]/gi, "");
+          const path = `${currentPersonId}_${slugify(fullName)}_${crypto.randomUUID()}.${extension || "jpg"}`;
+          try {
+            const { error } = await storage.upload(path, avatarFile);
+            if (error) throw error;
+            nextUrl = storage.getPublicUrl(path).data.publicUrl;
+          } catch {
+            setError("Đã lưu hồ sơ, ảnh chưa tải được. Bấm lưu để thử lại.");
+            return;
+          }
+        }
+        const { error } = await supabase
+          .from("persons")
+          .update({ avatar_url: nextUrl })
+          .eq("id", currentPersonId)
+          .select("id")
+          .single();
+        if (error) {
+          setError("Đã lưu hồ sơ, chưa cập nhật được ảnh. Bấm lưu để thử lại.");
+          return;
+        }
+        savedAvatar.current = nextUrl;
+        setAvatarFile(null);
+        setRemoveAvatar(false);
+        if (previousAvatar && previousAvatar !== nextUrl) {
+          try {
+            const base = storage.getPublicUrl("").data.publicUrl;
+            if (previousAvatar.startsWith(base)) {
+              const path = decodeURIComponent(
+                previousAvatar.slice(base.length).split(/[?#]/)[0],
+              );
+              // Một ảnh nhập từ bản cũ có thể được nhiều hồ sơ dùng chung.
+              const { data: users, error: readError } = await supabase
+                .from("persons")
+                .select("id")
+                .eq("avatar_url", previousAvatar)
+                .limit(1);
+              if (
+                !readError &&
+                users?.length === 0 &&
+                path &&
+                !path.includes("/") &&
+                path !== "." &&
+                path !== ".."
+              ) {
+                const { error } = await storage.remove([path]);
+                if (error) console.warn("Chưa gỡ được tệp ảnh cũ.");
+              }
+            }
+          } catch {
+            console.warn("Chưa gỡ được tệp ảnh cũ.");
+          }
+        }
+      }
       // After save: use callback if provided, otherwise fall back to page navigation
       if (!currentPersonId)
         throw new Error("Không lấy được ID thành viên sau khi lưu.");
@@ -415,564 +485,296 @@ export default function MemberForm({
       }
     } catch (err) {
       console.error("Error saving member:", err);
-      setError((err as Error).message || "Failed to save member");
+      setError("Chưa lưu được hồ sơ. Hãy thử lại.");
     } finally {
       setLoading(false);
     }
   };
 
-  const formSectionVariants: Variants = {
-    hidden: { opacity: 0, y: 10 },
-    show: {
-      opacity: 1,
-      y: 0,
-      transition: { type: "spring", stiffness: 300, damping: 24 },
+  const prefix = useId();
+  useEffect(
+    () => () => {
+      if (avatarPreview?.startsWith("blob:"))
+        URL.revokeObjectURL(avatarPreview);
     },
+    [avatarPreview],
+  );
+  const portrait = {
+    id: initialData?.id ?? "",
+    gender,
+    generation: generation || null,
+    is_deceased: isDeceased,
+    avatar_url: avatarPreview,
   };
-
-  const inputClasses =
-    "bg-white text-stone-900 placeholder-stone-500 block w-full rounded-xl border border-stone-300 shadow-sm focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 focus:bg-white text-sm px-4 py-3 transition-all outline-none!";
-
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 sm:space-y-8">
-      <motion.div
-        variants={formSectionVariants}
-        initial="hidden"
-        animate="show"
-        className="bg-white/80 p-5 sm:p-8 rounded-2xl shadow-sm border border-stone-200/80"
-      >
-        <h3 className="text-lg sm:text-xl font-serif font-bold text-stone-800 mb-6 border-b border-stone-100 pb-4 flex items-center gap-2">
-          <User className="size-5 text-amber-600" />
-          Thông tin chung
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="md:col-span-1">
-            <label className="block text-sm font-semibold text-stone-700 mb-1.5">
-              Họ và Tên <span className="text-red-500">*</span>
+    <form
+      onSubmit={handleSubmit}
+      className="grid grid-cols-1 gap-6 wrap-anywhere [&_input]:scroll-my-32 [&_select]:scroll-my-32 [&_textarea]:scroll-my-32"
+    >
+      <section>
+        <h3 className="tieu-muc">Thông tin chung</h3>
+        <p className="mb-4">Để trống nếu không rõ.</p>
+        <div className="flex flex-wrap items-center gap-3 mb-4">
+          <ChanDung person={portrait} className="[--co:5rem]" />
+          <label htmlFor={prefix + "-avatar"} className="chon-tep">
+            <input
+              id={prefix + "-avatar"}
+              type="file"
+              accept="image/*"
+              disabled={loading}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  setRemoveAvatar(false);
+                  setAvatarFile(file);
+                  e.target.value = "";
+                  setAvatarPreview(URL.createObjectURL(file));
+                }
+              }}
+            />
+            Chọn ảnh
+          </label>
+          {avatarPreview && (
+            <button
+              type="button"
+              className="nut"
+              disabled={loading}
+              onClick={() => {
+                setRemoveAvatar(true);
+                setAvatarFile(null);
+                setAvatarPreview(null);
+              }}
+            >
+              Dùng hình tượng trưng
+            </button>
+          )}
+          <span className="text-base">
+            {avatarFile?.name || "PNG, JPG, GIF · tối đa 2 MB"}
+          </span>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="min-w-0">
+            <label className="nhan" htmlFor={prefix + "-fullName"}>
+              Họ và tên *
             </label>
             <input
+              id={prefix + "-fullName"}
+              className="o-nhap"
               type="text"
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className={inputClasses}
-              placeholder="Nhập họ và tên..."
             />
           </div>
-
-          <div className="md:col-span-1">
-            <label className="block text-sm font-semibold text-stone-700 mb-1.5">
+          <div className="min-w-0">
+            <label className="nhan" htmlFor={prefix + "-otherNames"}>
               Tên gọi khác
             </label>
             <input
+              id={prefix + "-otherNames"}
+              className="o-nhap"
+              placeholder="Ví dụ như Tí"
               type="text"
               value={otherNames}
               onChange={(e) => setOtherNames(e.target.value)}
-              className={inputClasses}
-              placeholder="Nickname, tên thánh, bí danh..."
             />
           </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-stone-700 mb-1.5">
-              Giới tính <span className="text-red-500">*</span>
+          <div className="min-w-0">
+            <label className="nhan" htmlFor={prefix + "-gender"}>
+              Giới tính *
             </label>
-            <div className="relative">
-              <select
-                value={gender}
-                onChange={(e) => setGender(e.target.value as Gender)}
-                className={`${inputClasses} appearance-none`}
-              >
-                <option value="male">Nam</option>
-                <option value="female">Nữ</option>
-                <option value="other">Khác</option>
-              </select>
-              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-4 text-stone-500">
-                <Settings2 className="size-4" />
-              </div>
-            </div>
+            <select
+              id={prefix + "-gender"}
+              className="o-nhap"
+              value={gender}
+              onChange={(e) => setGender(e.target.value as Gender)}
+            >
+              <option value="male">Nam</option>
+              <option value="female">Nữ</option>
+              <option value="other">Khác</option>
+            </select>
           </div>
-
-          <div className="flex items-center sm:mt-7 mt-2">
-            <label className="flex items-center gap-3 group">
-              <div className="relative flex items-center">
-                <input
-                  type="checkbox"
-                  checked={isInLaw}
-                  onChange={(e) => setIsInLaw(e.target.checked)}
-                  className="peer sr-only"
-                />
-                <div className="size-5 border-2 border-stone-300 rounded peer-checked:bg-amber-500 peer-checked:border-amber-500 transition-colors flex items-center justify-center">
-                  <motion.svg
-                    initial={false}
-                    animate={{
-                      opacity: isInLaw ? 1 : 0,
-                      scale: isInLaw ? 1 : 0.5,
-                    }}
-                    className="size-3 text-white pointer-events-none"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={4}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M5 13l4 4L19 7"
-                    />
-                  </motion.svg>
-                </div>
-              </div>
-              <span className="text-sm font-semibold text-stone-700 group-hover:text-amber-700 transition-colors">
-                Là con Dâu hoặc con Rể
-              </span>
-            </label>
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-stone-700 mb-1.5">
-              Thứ tự sinh trong gia đình
+          <label
+            htmlFor={prefix + "-isInLaw"}
+            className="flex min-h-12 items-center gap-3 self-end cursor-pointer"
+          >
+            <input
+              id={prefix + "-isInLaw"}
+              className="o-tich"
+              type="checkbox"
+              checked={isInLaw}
+              onChange={(e) => setIsInLaw(e.target.checked)}
+            />
+            Con dâu hoặc con rể
+          </label>
+          <div className="min-w-0">
+            <label className="nhan" htmlFor={prefix + "-birthOrder"}>
+              Con thứ
             </label>
             <input
+              id={prefix + "-birthOrder"}
+              className="o-nhap"
               type="number"
               min="1"
-              placeholder="Ví dụ: 1 (con trưởng), 2 (con thứ hai)..."
               value={birthOrder}
               onChange={(e) =>
                 setBirthOrder(e.target.value ? Number(e.target.value) : "")
               }
-              className={inputClasses}
             />
-            <p className="mt-1.5 text-xs text-stone-400 flex items-center gap-1">
-              <span>💡</span> Để trống nếu không rõ
-            </p>
           </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-stone-700 mb-1.5">
-              Thuộc đời thứ
+          <div className="min-w-0">
+            <label className="nhan" htmlFor={prefix + "-generation"}>
+              Đời thứ
             </label>
             <input
+              id={prefix + "-generation"}
+              className="o-nhap"
               type="number"
               min="1"
-              placeholder="Ví dụ: 1, 2, 3..."
               value={generation}
               onChange={(e) =>
                 setGeneration(e.target.value ? Number(e.target.value) : "")
               }
-              className={inputClasses}
-            />
-            <p className="mt-1.5 text-xs text-stone-400 flex items-center gap-1">
-              <span>💡</span> Để trống nếu không rõ
-            </p>
-          </div>
-
-          <div className="md:col-span-2 mt-2">
-            <label className="block text-sm font-semibold text-stone-700 mb-2.5">
-              Ảnh đại diện
-            </label>
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 bg-stone-50/50 p-4 rounded-xl border border-stone-100">
-              <div
-                className={`w-20 h-20 sm:w-24 sm:h-24 rounded-full flex items-center justify-center text-xl font-bold text-white overflow-hidden shrink-0 shadow-md border-4 border-white
-                  ${!avatarPreview ? (gender === "male" ? "bg-linear-to-br from-sky-400 to-sky-700" : gender === "female" ? "bg-linear-to-br from-rose-400 to-rose-700" : "bg-linear-to-br from-stone-400 to-stone-600") : ""}`}
-              >
-                {avatarPreview ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={avatarPreview}
-                    alt="Avatar preview"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <span className="opacity-90">
-                    {fullName ? fullName.charAt(0).toUpperCase() : "?"}
-                  </span>
-                )}
-              </div>
-              <div className="flex-1 w-full">
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="relative">
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          setAvatarFile(file);
-                          setAvatarPreview(URL.createObjectURL(file));
-                        }
-                      }}
-                      className="absolute inset-0 w-full h-full opacity-0"
-                    />
-                    <button
-                      type="button"
-                      className="flex items-center gap-2 text-sm font-medium px-4 py-2 bg-amber-50 text-amber-700 border border-amber-200/50 hover:bg-amber-100 hover:border-amber-300 transition-colors rounded-lg"
-                    >
-                      <ImageIcon className="size-4" />
-                      Chọn ảnh mới
-                    </button>
-                  </div>
-                  {avatarPreview && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        // If there is an existing URL from Supabase, try to extract the file path to delete it
-                        if (
-                          initialData?.avatar_url &&
-                          avatarUrl === initialData.avatar_url
-                        ) {
-                          try {
-                            // Extract just the filename from the end of the URL
-                            const fileName = initialData.avatar_url
-                              .split("/")
-                              .pop();
-                            if (fileName) {
-                              const { error: removeError } =
-                                await supabase.storage
-                                  .from("avatars")
-                                  .remove([fileName]);
-                              if (removeError) {
-                                console.error(
-                                  "Error removing avatar from storage:",
-                                  removeError,
-                                );
-                              }
-                            }
-                          } catch (err) {
-                            console.error(
-                              "Failed to parse avatar URL for deletion",
-                              err,
-                            );
-                          }
-                        }
-
-                        setAvatarUrl("");
-                        setAvatarFile(null);
-                        setAvatarPreview(null);
-                      }}
-                      className="flex items-center gap-2 text-sm text-rose-600 hover:text-rose-700 font-medium px-4 py-2 border border-rose-200 rounded-lg bg-rose-50 hover:bg-rose-100 transition-colors"
-                    >
-                      <Trash2 className="size-4" />
-                      Xóa ảnh
-                    </button>
-                  )}
-                </div>
-                <p className="mt-2.5 text-xs text-stone-500 flex items-center gap-1.5">
-                  <AlertCircle className="w-3.5 h-3.5 text-stone-400" />
-                  Hỗ trợ PNG, JPG, GIF tối đa 2MB.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="block text-sm font-semibold text-stone-700 mb-1.5">
-              Ngày sinh dương lịch
-            </label>
-            <div className="grid grid-cols-3 gap-3">
-              <input
-                type="number"
-                placeholder="Ngày"
-                min="1"
-                max="31"
-                value={birthDay}
-                onChange={(e) =>
-                  setBirthDay(e.target.value ? Number(e.target.value) : "")
-                }
-                className={inputClasses}
-              />
-              <input
-                type="number"
-                placeholder="Tháng"
-                min="1"
-                max="12"
-                value={birthMonth}
-                onChange={(e) =>
-                  setBirthMonth(e.target.value ? Number(e.target.value) : "")
-                }
-                className={inputClasses}
-              />
-              <input
-                type="number"
-                placeholder="Năm"
-                value={birthYear}
-                onChange={(e) =>
-                  setBirthYear(e.target.value ? Number(e.target.value) : "")
-                }
-                className={inputClasses}
-              />
-            </div>
-          </div>
-
-          <div className="md:col-span-2 bg-stone-50/50 p-5 rounded-2xl border border-stone-200/60 shadow-xs">
-            <div className="flex flex-col gap-4">
-              <label className="flex items-center gap-3 group">
-                <div className="relative flex items-center">
-                  <input
-                    type="checkbox"
-                    checked={isDeceased}
-                    onChange={(e) => {
-                      setIsDeceased(e.target.checked);
-                      if (!e.target.checked) {
-                        setDeathYear("");
-                        setDeathMonth("");
-                        setDeathDay("");
-                        setDeathLunarYear("");
-                        setDeathLunarMonth("");
-                        setDeathLunarDay("");
-                      }
-                    }}
-                    className="peer sr-only"
-                  />
-                  <div className="size-5 border-2 border-stone-300 rounded peer-checked:bg-stone-600 peer-checked:border-stone-600 transition-colors flex items-center justify-center">
-                    <motion.svg
-                      initial={false}
-                      animate={{
-                        opacity: isDeceased ? 1 : 0,
-                        scale: isDeceased ? 1 : 0.5,
-                      }}
-                      className="size-3 text-white pointer-events-none"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      strokeWidth={4}
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="M5 13l4 4L19 7"
-                      />
-                    </motion.svg>
-                  </div>
-                </div>
-                <span className="text-sm font-semibold text-stone-700 group-hover:text-stone-900 transition-colors">
-                  Đã mất
-                </span>
-              </label>
-            </div>
-
-            <AnimatePresence>
-              {isDeceased && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0, marginTop: 0 }}
-                  animate={{ opacity: 1, height: "auto", marginTop: 20 }}
-                  exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                  className="overflow-hidden"
-                >
-                  <p className="text-[13px] text-stone-500 mb-4 italic">
-                    * Nhập Ngày Dương lịch hoặc Ngày Âm lịch. Hệ thống sẽ tự
-                    động tính toán và điền phần còn lại.
-                  </p>
-
-                  <div className="flex flex-col gap-5">
-                    {/* Lunar Date */}
-                    <div>
-                      <label className="block text-sm font-semibold text-stone-700 mb-2">
-                        Ngày mất (Âm lịch)
-                      </label>
-                      <div className="grid grid-cols-3 gap-3">
-                        <input
-                          type="number"
-                          placeholder="Ngày"
-                          min="1"
-                          max="31"
-                          value={deathLunarDay}
-                          onChange={(e) =>
-                            handleLunarDeathChange("day", e.target.value)
-                          }
-                          className={inputClasses}
-                        />
-                        <input
-                          type="number"
-                          placeholder="Tháng"
-                          min="1"
-                          max="12"
-                          value={deathLunarMonth}
-                          onChange={(e) =>
-                            handleLunarDeathChange("month", e.target.value)
-                          }
-                          className={inputClasses}
-                        />
-                        <input
-                          type="number"
-                          placeholder="Năm"
-                          value={deathLunarYear}
-                          onChange={(e) =>
-                            handleLunarDeathChange("year", e.target.value)
-                          }
-                          className={inputClasses}
-                        />
-                      </div>
-                    </div>
-
-                    {/* Solar Date */}
-                    <div>
-                      <label className="block text-sm font-semibold text-stone-700 mb-2">
-                        Ngày mất (Dương lịch)
-                      </label>
-                      <div className="grid grid-cols-3 gap-3">
-                        <input
-                          type="number"
-                          placeholder="Ngày"
-                          min="1"
-                          max="31"
-                          value={deathDay}
-                          onChange={(e) =>
-                            handleSolarDeathChange("day", e.target.value)
-                          }
-                          className={inputClasses}
-                        />
-                        <input
-                          type="number"
-                          placeholder="Tháng"
-                          min="1"
-                          max="12"
-                          value={deathMonth}
-                          onChange={(e) =>
-                            handleSolarDeathChange("month", e.target.value)
-                          }
-                          className={inputClasses}
-                        />
-                        <input
-                          type="number"
-                          placeholder="Năm"
-                          value={deathYear}
-                          onChange={(e) =>
-                            handleSolarDeathChange("year", e.target.value)
-                          }
-                          className={inputClasses}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="block text-sm font-semibold text-stone-700 mb-1.5">
-              Ghi chú
-            </label>
-            <textarea
-              rows={3}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Thêm thông tin bổ sung, tiểu sử..."
-              className={`${inputClasses} resize-none`}
             />
           </div>
         </div>
-      </motion.div>
-
-      {/* Private Information Section (Admin Only) */}
+      </section>
+      <section>
+        <h3 className="tieu-muc">Ngày tháng</h3>
+        <div className="grid gap-4 md:grid-cols-2">
+          <DateFields
+            title="Ngày sinh (dương lịch)"
+            values={{ day: birthDay, month: birthMonth, year: birthYear }}
+            change={(part, value) => {
+              const update = {
+                day: setBirthDay,
+                month: setBirthMonth,
+                year: setBirthYear,
+              };
+              update[part](value ? Number(value) : "");
+            }}
+          />
+          <label
+            htmlFor={prefix + "-isDeceased"}
+            className="flex min-h-12 items-center gap-3 self-end cursor-pointer"
+          >
+            <input
+              id={prefix + "-isDeceased"}
+              className="o-tich"
+              type="checkbox"
+              checked={isDeceased}
+              onChange={(e) => {
+                setIsDeceased(e.target.checked);
+                if (!e.target.checked) {
+                  setDeathYear("");
+                  setDeathMonth("");
+                  setDeathDay("");
+                  setDeathLunarYear("");
+                  setDeathLunarMonth("");
+                  setDeathLunarDay("");
+                }
+              }}
+            />
+            Đã mất
+          </label>
+          {isDeceased && (
+            <>
+              <DateFields
+                title="Ngày mất (âm lịch)"
+                values={{
+                  day: deathLunarDay,
+                  month: deathLunarMonth,
+                  year: deathLunarYear,
+                }}
+                change={handleLunarDeathChange}
+              />
+              <DateFields
+                title="Ngày mất (dương lịch)"
+                values={{ day: deathDay, month: deathMonth, year: deathYear }}
+                change={handleSolarDeathChange}
+              />
+            </>
+          )}
+        </div>
+      </section>
+      <div className="min-w-0">
+        <label className="nhan" htmlFor={prefix + "-note"}>
+          Ghi chú
+        </label>
+        <textarea
+          id={prefix + "-note"}
+          className="o-nhap"
+          rows={3}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </div>
       {isAdmin && (
-        <motion.div
-          variants={formSectionVariants}
-          initial="hidden"
-          animate="show"
-          transition={{ delay: 0.1 }}
-          className="bg-linear-to-br from-amber-50/80 to-stone-50/80 p-5 sm:p-8 rounded-2xl border border-amber-200/50 shadow-sm relative overflow-hidden"
-        >
-          {/* Decorative Background Icon */}
-          <Lock className="absolute -right-6 -bottom-6 w-32 h-32 text-amber-500/5 rotate-12" />
-
-          <h3 className="text-lg sm:text-xl font-serif font-bold text-amber-900 mb-6 border-b border-amber-200/50 pb-4 flex items-center gap-2 relative z-10">
-            <span className="p-1.5 bg-amber-100/80 text-amber-700 rounded-lg shadow-xs">
-              <Lock className="size-4" />
-            </span>
-            <span>Thông tin riêng tư</span>
-            <span className="text-[10px] ml-auto sm:ml-2 font-bold bg-amber-200/80 text-amber-800 uppercase tracking-wider px-2.5 py-1 rounded-md shadow-xs border border-amber-300/60">
-              Chỉ Admin
-            </span>
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 relative z-10">
-            <div>
-              <label className="flex items-center gap-1.5 text-sm font-semibold text-amber-900/80 mb-1.5">
-                <Phone className="size-4" /> Số điện thoại
+        <section>
+          <h3 className="tieu-muc">Thông tin riêng tư</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <label className="nhan" htmlFor={prefix + "-phoneNumber"}>
+                Số điện thoại
               </label>
               <input
+                id={prefix + "-phoneNumber"}
+                className="o-nhap disabled:opacity-60"
                 type="tel"
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
                 disabled={isDeceased}
-                placeholder="Ví dụ: 0912345678"
-                className={`${inputClasses} disabled:bg-stone-100 disabled:text-stone-400 disabled:cursor-not-allowed`}
               />
-              {isDeceased && (
-                <p className="text-[11px] font-medium text-rose-500 mt-1.5 flex items-center gap-1">
-                  <AlertCircle className="size-3" />
-                  Không thể nhập SĐT cho người đã mất
-                </p>
-              )}
             </div>
-
-            <div>
-              <label className="flex items-center gap-1.5 text-sm font-semibold text-amber-900/80 mb-1.5">
-                <Briefcase className="size-4" /> Nghề nghiệp
+            <div className="min-w-0">
+              <label className="nhan" htmlFor={prefix + "-occupation"}>
+                Nghề nghiệp
               </label>
               <input
+                id={prefix + "-occupation"}
+                className="o-nhap"
                 type="text"
                 value={occupation}
                 onChange={(e) => setOccupation(e.target.value)}
-                placeholder="Ví dụ: Kỹ sư, Bác sĩ..."
-                className={inputClasses}
               />
             </div>
-
-            <div className="md:col-span-2">
-              <label className="flex items-center gap-1.5 text-sm font-semibold text-amber-900/80 mb-1.5">
-                <MapPin className="size-4" /> Nơi ở hiện tại
+            <div className="min-w-0 sm:col-span-2">
+              <label className="nhan" htmlFor={prefix + "-currentResidence"}>
+                Nơi ở hiện tại
               </label>
               <input
+                id={prefix + "-currentResidence"}
+                className="o-nhap"
                 type="text"
                 value={currentResidence}
                 onChange={(e) => setCurrentResidence(e.target.value)}
-                placeholder="Địa chỉ cư trú..."
-                className={inputClasses}
               />
             </div>
           </div>
-        </motion.div>
+        </section>
       )}
-
-      <AnimatePresence>
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            className="text-rose-700 text-sm font-medium bg-rose-50 border border-rose-200 p-4 rounded-xl flex items-start gap-3 shadow-sm"
-          >
-            <AlertCircle className="size-5 shrink-0 mt-0.5" />
-            <p>{error}</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <motion.div
-        variants={formSectionVariants}
-        initial="hidden"
-        animate="show"
-        transition={{ delay: 0.2 }}
-        className="flex justify-end gap-3 sm:gap-4 pt-6"
+      <div
+        className={`sticky z-1 border-t border-(--lua-vien) bg-(--lua-the) py-3 ${onCancel ? "bottom-0" : "bottom-[calc(4.4rem+env(safe-area-inset-bottom))] min-[861px]:bottom-0"}`}
       >
-        <button
-          type="button"
-          onClick={() => (onCancel ? onCancel() : router.back())}
-          className="btn"
-        >
-          Hủy bỏ
-        </button>
-        <button type="submit" disabled={loading} className="btn-primary">
-          {loading && <Loader2 className="size-4 animate-spin" />}
-          {loading
-            ? "Đang lưu..."
-            : isEditing
-              ? "Lưu thay đổi"
-              : "Thêm thành viên"}
-        </button>
-      </motion.div>
+        {error && (
+          <p className="loi mb-2" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="flex justify-end gap-3">
+          <button
+            className="nut"
+            type="button"
+            disabled={loading}
+            onClick={() => (onCancel ? onCancel() : router.back())}
+          >
+            Hủy
+          </button>
+          <button className="nut chinh" type="submit" disabled={loading}>
+            {loading ? "Đang lưu…" : "Lưu"}
+          </button>
+        </div>
+      </div>
     </form>
   );
 }
