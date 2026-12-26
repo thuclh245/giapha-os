@@ -33,6 +33,8 @@ export const getProfile = cache(async (userId?: string) => {
     .eq("id", id)
     .single();
 
+  if (profile && !profile.is_active)
+    return { ...profile, role: "member", person_id: null } as Profile;
   return profile as Profile | null;
 });
 

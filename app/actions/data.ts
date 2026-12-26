@@ -1,7 +1,6 @@
 "use server";
 
-import { Relationship } from "@/types";
-import { getIsAdmin, getSupabase } from "@/utils/supabase/queries";
+import { getProfile, getSupabase } from "@/utils/supabase/queries";
 import { randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 
@@ -141,14 +140,9 @@ function buildPersonIdMap(persons: PersonExport[]) {
   return idMap;
 }
 
-function remapImportPayloadIds(
-  importPayload: BackupPayload | {
-    persons: PersonExport[];
-    relationships: Relationship[];
-    person_details_private?: PersonDetailsPrivateExport[];
-    custom_events?: CustomEventExport[];
-  },
-) {
+type ImportPayload = Omit<BackupPayload, "version" | "timestamp">;
+
+function remapImportPayloadIds(importPayload: ImportPayload) {
   const personIdMap = buildPersonIdMap(importPayload.persons);
 
   return {
@@ -176,7 +170,7 @@ function remapImportPayloadIds(
 
 function inferBirthOrdersFromRelationshipOrder(
   persons: PersonExport[],
-  relationships: Array<RelationshipExport | Relationship>,
+  relationships: RelationshipExport[],
 ): PersonExport[] {
   const nextPersons = persons.map((p) => ({ ...p }));
   const personsById = new Map(nextPersons.map((p) => [p.id, p]));
@@ -234,9 +228,11 @@ function inferBirthOrdersFromRelationshipOrder(
 
 export async function exportData(
   exportRootId?: string,
+  includePrivate = !exportRootId,
+  includeEvents = !exportRootId,
 ): Promise<BackupPayload | { error: string }> {
-  const isAdmin = await getIsAdmin();
-  if (!isAdmin) {
+  const profile = await getProfile();
+  if (profile?.role !== "admin" || !profile.is_active) {
     return { error: "Từ chối truy cập. Chỉ admin mới có quyền này." };
   }
 
@@ -248,11 +244,12 @@ export async function exportData(
     let from = 0;
     const step = 1000;
     while (true) {
-      const { data, error } = await supabase
+      const query = supabase
         .from(table)
         .select(selectCols)
-        .order(orderBy, { ascending: true })
-        .range(from, from + step - 1);
+        .order(orderBy, { ascending: true });
+      if (orderBy !== "person_id") query.order("id");
+      const { data, error } = await query.range(from, from + step - 1);
       if (error) throw error;
       if (!data || data.length === 0) break;
       allData = allData.concat(data as unknown[]);
@@ -279,12 +276,12 @@ export async function exportData(
       "created_at",
     );
     // person_details_private might not have created_at, order by person_id
-    allPrivateDetails = await fetchAll(
+    if (includePrivate) allPrivateDetails = await fetchAll(
       "person_details_private",
       "person_id, phone_number, occupation, current_residence",
       "person_id",
     );
-    allCustomEvents = await fetchAll(
+    if (includeEvents) allCustomEvents = await fetchAll(
       "custom_events",
       "id, name, content, event_date, location, created_by",
       "event_date",
@@ -304,7 +301,9 @@ export async function exportData(
   const exportCustomEvents = (allCustomEvents ?? []) as CustomEventExport[];
 
   // If a root person is selected, filter the export to only their subtree
-  if (exportRootId && exportPersons.some((p) => p.id === exportRootId)) {
+  if (exportRootId) {
+    if (!exportPersons.some((p) => p.id === exportRootId))
+      return { error: "Không tìm thấy người gốc. Hãy chọn lại nhánh." };
     const includedPersonIds = new Set<string>([exportRootId]);
 
     // Pre-calculate adjacency lists for O(1) lookup to improve performance with large datasets
@@ -353,7 +352,6 @@ export async function exportData(
     exportPrivateDetails = exportPrivateDetails.filter((d) =>
       includedPersonIds.has(d.person_id),
     );
-    // custom_events are not person-scoped, so export all when subtree is selected
   }
 
   return {
@@ -368,184 +366,67 @@ export async function exportData(
 
 // ─── Import ───────────────────────────────────────────────────────────────────
 
-export async function importData(
-  importPayload:
-    | BackupPayload
-    | {
-        persons: PersonExport[];
-        relationships: Relationship[];
-        person_details_private?: PersonDetailsPrivateExport[];
-        custom_events?: CustomEventExport[];
-      },
-) {
-  const isAdmin = await getIsAdmin();
-  if (!isAdmin) {
+export async function importData(importPayload: ImportPayload) {
+  const profile = await getProfile();
+  if (profile?.role !== "admin" || !profile.is_active) {
     return { error: "Từ chối truy cập. Chỉ admin mới có quyền này." };
   }
 
   const supabase = await getSupabase();
 
-  if (!importPayload?.persons || !importPayload?.relationships) {
-    return { error: "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại file JSON." };
+  const { persons, relationships, person_details_private: details = [],
+    custom_events: events = [] } = importPayload ?? {};
+  if (!Array.isArray(persons) || !persons.length || !Array.isArray(relationships) ||
+      !Array.isArray(details) || !Array.isArray(events)) {
+    return { error: "Tệp trống hoặc sai cấu trúc. Hãy kiểm tra bản sao lưu." };
   }
 
-  if (importPayload.persons.length === 0) {
-    return {
-      error: "File backup trống — không có thành viên nào để phục hồi.",
-    };
+  const filled = (v: unknown) => typeof v === "string" && !!v.trim();
+  const unique = (ids: string[]) =>
+    new Set(ids.map(id => isUuid(id) ? id.toLowerCase() : id)).size === ids.length;
+  if (persons.some(p => !filled(p?.id) || !filled(p.full_name) ||
+      !["male", "female", "other"].includes(p.gender)) ||
+      !unique(persons.map(p => p.id))) {
+    return { error: "Hồ sơ thiếu tên, sai giới tính hoặc thiếu hay trùng mã." };
+  }
+  const ids = new Set(persons.map(p => p.id));
+  if (relationships.some(r => !ids.has(r?.person_a) || !ids.has(r.person_b) ||
+      r.person_a === r.person_b || (r.id !== undefined && !filled(r.id)) ||
+      !["marriage", "biological_child", "adopted_child"].includes(r.type)) ||
+      !unique(relationships.flatMap(r => r.id ? [r.id] : [])) ||
+      !unique(relationships.map(r => JSON.stringify([r.person_a, r.person_b, r.type])))) {
+    return { error: "Quan hệ bị trùng, sai loại, tự nối hoặc trỏ đến người không có trong tệp." };
+  }
+  if (details.some(d => !ids.has(d?.person_id)) || !unique(details.map(d => d.person_id))) {
+    return { error: "Thông tin riêng bị trùng hoặc thiếu người tương ứng." };
+  }
+  if (events.some(e => !filled(e?.id) || !filled(e.name) || !filled(e.event_date)) ||
+      !unique(events.map(e => e.id))) {
+    return { error: "Việc họ bị trùng mã hoặc thiếu mã, tên hay ngày." };
   }
 
-  const duplicatePersonIds = importPayload.persons
-    .map((p) => p.id)
-    .filter((id, index, ids) => ids.indexOf(id) !== index);
-
-  if (duplicatePersonIds.length > 0) {
-    return {
-      error:
-        `File có mã thành viên bị trùng (${duplicatePersonIds[0]}). ` +
-        "Đã hủy import để bảo toàn dữ liệu hiện tại.",
-    };
+  const normalized = remapImportPayloadIds(importPayload);
+  const payload = {
+    persons: inferBirthOrdersFromRelationshipOrder(
+      normalized.persons, normalized.relationships,
+    ).map(sanitizePerson),
+    relationships: normalized.relationships.map(sanitizeRelationship),
+    person_details_private: normalized.person_details_private.map(
+      ({ person_id, phone_number, occupation, current_residence }) =>
+        ({ person_id, phone_number, occupation, current_residence }),
+    ),
+    custom_events: normalized.custom_events.map(sanitizeCustomEvent),
+  };
+  const { data: imported, error } = await supabase.rpc("import_gia_pha", { payload });
+  if (error?.code === "PGRST202") {
+    return { error: "Chưa thể phục hồi. Dữ liệu vẫn nguyên. Nhờ người quản lý chạy tệp docs/migrations/20261223_import_gia_pha.sql." };
   }
-
-  // Validate all foreign-key references before deleting existing data.
-  // Without this guard, a malformed backup could erase the current database
-  // and only fail later while inserting relationships.
-  const importedPersonIds = new Set(importPayload.persons.map((p) => p.id));
-  const invalidRelationshipRefs = importPayload.relationships
-    .filter((r) => r.person_a !== r.person_b)
-    .filter(
-      (r) =>
-        !importedPersonIds.has(r.person_a) ||
-        !importedPersonIds.has(r.person_b),
-    );
-
-  if (invalidRelationshipRefs.length > 0) {
-    const example = invalidRelationshipRefs[0];
-    return {
-      error:
-        `File có ${invalidRelationshipRefs.length} quan hệ tham chiếu đến thành viên không tồn tại ` +
-        `(ví dụ: ${example.person_a} → ${example.person_b}). ` +
-        "Đã hủy import để bảo toàn dữ liệu hiện tại.",
-    };
-  }
-
-  const normalizedPayload = remapImportPayloadIds(importPayload);
-
-  // 1. Xoá custom_events
-  const { error: delEventsError } = await supabase
-    .from("custom_events")
-    .delete()
-    .neq("id", "00000000-0000-0000-0000-000000000000");
-
-  if (delEventsError)
-    return {
-      error: "Lỗi khi xoá custom_events cũ: " + delEventsError.message,
-    };
-
-  // 2. Xoá relationships (FK constraint)
-  const { error: delRelError } = await supabase
-    .from("relationships")
-    .delete()
-    .neq("id", "00000000-0000-0000-0000-000000000000");
-
-  if (delRelError)
-    return { error: "Lỗi khi xoá relationships cũ: " + delRelError.message };
-
-  // 3. Xoá person_details_private (FK constraint on persons)
-  const { error: delPrivateError } = await supabase
-    .from("person_details_private")
-    .delete()
-    .neq("person_id", "00000000-0000-0000-0000-000000000000");
-
-  if (delPrivateError)
-    return {
-      error:
-        "Lỗi khi xoá person_details_private cũ: " + delPrivateError.message,
-    };
-
-  // 4. Xoá persons
-  const { error: delPersonsError } = await supabase
-    .from("persons")
-    .delete()
-    .neq("id", "00000000-0000-0000-0000-000000000000");
-
-  if (delPersonsError)
-    return { error: "Lỗi khi xoá persons cũ: " + delPersonsError.message };
-
-  // 5. Insert persons (sanitized — chỉ giữ các field schema hiện tại)
-  const CHUNK = 200;
-  const persons = inferBirthOrdersFromRelationshipOrder(
-    normalizedPayload.persons,
-    normalizedPayload.relationships,
-  ).map(sanitizePerson);
-
-  for (let i = 0; i < persons.length; i += CHUNK) {
-    const chunk = persons.slice(i, i + CHUNK);
-    const { error } = await supabase.from("persons").insert(chunk);
-    if (error)
-      return {
-        error: `Lỗi khi import persons (chunk ${i / CHUNK + 1}): ${error.message}`,
-      };
-  }
-
-  // 6. Insert relationships (stripped of id/created_at to avoid conflicts)
-  // Filter out self-relationships to avoid "no_self_relationship" constraint violation
-  const relationships = normalizedPayload.relationships
-    .filter((r) => r.person_a !== r.person_b)
-    .map(sanitizeRelationship);
-
-  for (let i = 0; i < relationships.length; i += CHUNK) {
-    const chunk = relationships.slice(i, i + CHUNK);
-    const { error } = await supabase.from("relationships").insert(chunk);
-    if (error)
-      return {
-        error: `Lỗi khi import relationships (chunk ${i / CHUNK + 1}): ${error.message}`,
-      };
-  }
-
-  // 7. Insert person_details_private (if present in payload)
-  let privateDetailsCount = 0;
-  const privateDetails = normalizedPayload.person_details_private;
-  if (privateDetails.length > 0) {
-    for (let i = 0; i < privateDetails.length; i += CHUNK) {
-      const chunk = privateDetails.slice(i, i + CHUNK);
-      const { error } = await supabase
-        .from("person_details_private")
-        .insert(chunk);
-      if (error)
-        return {
-          error: `Lỗi khi import person_details_private (chunk ${i / CHUNK + 1}): ${error.message}`,
-        };
-    }
-    privateDetailsCount = privateDetails.length;
-  }
-
-  // 8. Insert custom_events (if present in payload, strip created_by)
-  let customEventsCount = 0;
-  const customEvents = normalizedPayload.custom_events.map(sanitizeCustomEvent);
-  if (customEvents.length > 0) {
-    for (let i = 0; i < customEvents.length; i += CHUNK) {
-      const chunk = customEvents.slice(i, i + CHUNK);
-      const { error } = await supabase.from("custom_events").insert(chunk);
-      if (error)
-        return {
-          error: `Lỗi khi import custom_events (chunk ${i / CHUNK + 1}): ${error.message}`,
-        };
-    }
-    customEventsCount = customEvents.length;
+  if (error || !imported) {
+    return { error: "Chưa xác nhận được kết quả phục hồi. Hãy kiểm tra dữ liệu và tệp sao lưu trước khi thử lại." };
   }
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/members");
   revalidatePath("/dashboard/data");
-
-  return {
-    success: true,
-    imported: {
-      persons: persons.length,
-      relationships: relationships.length,
-      person_details_private: privateDetailsCount,
-      custom_events: customEventsCount,
-    },
-  };
+  return { success: true, imported };
 }

@@ -1,11 +1,10 @@
 export type Gender = "male" | "female" | "other";
 export type RelationshipType =
-  | "marriage"
-  | "biological_child"
-  | "adopted_child";
+  "marriage" | "biological_child" | "adopted_child";
 export type UserRole = "admin" | "editor" | "member";
 
 export interface Profile {
+  person_id?: string | null;
   id: string;
   role: UserRole;
   is_active: boolean;
@@ -14,6 +13,10 @@ export interface Profile {
 }
 
 export interface AdminUserData {
+  person_id?: string | null;
+  vai?: "con" | "dau_re" | null;
+  ho_ten?: string | null;
+  ten_lien_quan?: string | null;
   id: string;
   email: string;
   role: UserRole;
@@ -33,8 +36,8 @@ export interface Person {
   death_day: number | null;
   avatar_url: string | null;
   note: string | null;
-  created_at: string;
-  updated_at: string;
+  created_at: string | null;
+  updated_at: string | null;
 
   // Private fields (optional, as they might not be returned for members)
   phone_number?: string | null;
@@ -62,8 +65,8 @@ export interface Relationship {
   note?: string | null;
   /** UI-only marker for a relationship recovered from imported person data. */
   is_inferred?: boolean;
-  created_at: string;
-  updated_at: string;
+  created_at: string | null;
+  updated_at: string | null;
 }
 
 // Helper types for UI
