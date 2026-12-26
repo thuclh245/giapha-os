@@ -61,7 +61,15 @@ export default function GalleryGrid({
     try {
       const supabase = createClient();
 
-      // Delete from storage if possible
+      // Gỡ bản ghi trước. Làm ngược lại mà hỏng giữa chừng thì mất hẳn tệp ảnh.
+      const { error } = await supabase
+        .from("gallery_items")
+        .delete()
+        .eq("id", item.id)
+        .select("id")
+        .single();
+      if (error) throw error;
+
       let fileFailed = false;
       const fileName = item.image_url?.split("/").pop();
       if (fileName) {
@@ -70,13 +78,6 @@ export default function GalleryGrid({
           .remove([fileName]);
         fileFailed = !!error;
       }
-
-      // Delete from db
-      const { error } = await supabase
-        .from("gallery_items")
-        .delete()
-        .eq("id", item.id);
-      if (error) throw error;
 
       if (fileFailed)
         await hoi({
