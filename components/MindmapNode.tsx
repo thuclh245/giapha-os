@@ -151,7 +151,7 @@ export const MindmapNode = memo(
                             />
                           ) : (
                             <DefaultAvatar
-                              gender={data.person.gender}
+                              name={data.person.full_name}
                               size={40}
                             />
                           )}
@@ -241,7 +241,7 @@ export const MindmapNode = memo(
                                   />
                                 ) : (
                                   <DefaultAvatar
-                                    gender={spouseData.person.gender}
+                                    name={spouseData.person.full_name}
                                     size={32}
                                   />
                                 )}
