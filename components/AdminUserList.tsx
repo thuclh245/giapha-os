@@ -7,12 +7,24 @@ import {
   toggleUserStatus,
 } from "@/app/actions/user";
 import config from "@/app/config";
-import { AdminUserData, UserRole } from "@/types";
-import { AnimatePresence, motion } from "framer-motion";
+import DonDangKy from "./DonDangKy";
+import s from "./tai-khoan.module.css";
+import { useRouter } from "next/navigation";
+import { Person, Relationship, AdminUserData, UserRole } from "@/types";
+import TrangViec from "./chung/TrangViec";
+import HopThoai, { useXacNhan } from "./chung/HopThoai";
 import { Trash } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+
+const roleLabels: Record<UserRole, string> = {
+  admin: "Quản lý",
+  editor: "Biên tập",
+  member: "Người xem",
+};
 
 interface AdminUserListProps {
+  people: Person[];
+  links: Relationship[];
   initialUsers: AdminUserData[];
   currentUserId: string;
 }
@@ -23,21 +35,19 @@ interface Notification {
 }
 
 export default function AdminUserList({
+  people,
+  links,
   initialUsers,
   currentUserId,
 }: AdminUserListProps) {
+  const router = useRouter();
+  const [hoi, hop] = useXacNhan();
   const [users, setUsers] = useState<AdminUserData[]>(initialUsers);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [notification, setNotification] = useState<Notification | null>(null);
-  const [isDemo, setIsDemo] = useState(false);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setIsDemo(window.location.hostname === config.demoDomain);
-    }
-  }, []);
+  const isDemo = () => window.location.hostname === config.demoDomain;
 
   const showNotification = (
     message: string,
@@ -48,11 +58,8 @@ export default function AdminUserList({
   };
 
   const handleRoleChange = async (userId: string, newRole: UserRole) => {
-    if (isDemo) {
-      showNotification(
-        "Đây là tài khoản demo cho mọi người sử dụng, vui lòng không thay đổi thông tin này.",
-        "info",
-      );
+    if (isDemo()) {
+      showNotification("Không thể sửa tài khoản dùng thử.", "info");
       return;
     }
     try {
@@ -60,31 +67,24 @@ export default function AdminUserList({
       const result = await changeUserRole(userId, newRole);
 
       if (result?.error) {
-        showNotification(result.error, "error");
+        showNotification("Chưa thể đổi vai trò.", "error");
         return;
       }
 
       setUsers(
         users.map((u) => (u.id === userId ? { ...u, role: newRole } : u)),
       );
-      showNotification("Đã cập nhật vai trò người dùng thành công.", "success");
-    } catch (error: unknown) {
-      const msg =
-        error instanceof Error
-          ? error.message
-          : "Lỗi không xác định khi đổi quyền";
-      showNotification(msg, "error");
+      showNotification("Đã đổi vai trò.", "success");
+    } catch {
+      showNotification("Chưa thể đổi vai trò.", "error");
     } finally {
       setLoadingId(null);
     }
   };
 
   const handleStatusChange = async (userId: string, newStatus: boolean) => {
-    if (isDemo) {
-      showNotification(
-        "Đây là tài khoản demo cho mọi người sử dụng, vui lòng không thay đổi thông tin này.",
-        "info",
-      );
+    if (isDemo()) {
+      showNotification("Không thể sửa tài khoản dùng thử.", "info");
       return;
     }
     try {
@@ -92,7 +92,7 @@ export default function AdminUserList({
       const result = await toggleUserStatus(userId, newStatus);
 
       if (result?.error) {
-        showNotification(result.error, "error");
+        showNotification("Chưa thể đổi trạng thái.", "error");
         return;
       }
 
@@ -102,32 +102,27 @@ export default function AdminUserList({
         ),
       );
       showNotification(
-        `Đã ${newStatus ? "duyệt" : "khoá"} người dùng thành công.`,
+        `Đã ${newStatus ? "duyệt" : "khoá"} tài khoản.`,
         "success",
       );
-    } catch (error: unknown) {
-      const msg =
-        error instanceof Error
-          ? error.message
-          : "Lỗi không xác định khi đổi trạng thái";
-      showNotification(msg, "error");
+    } catch {
+      showNotification("Chưa thể đổi trạng thái.", "error");
     } finally {
       setLoadingId(null);
     }
   };
 
   const handleDelete = async (userId: string) => {
-    if (isDemo) {
-      showNotification(
-        "Đây là tài khoản demo cho mọi người sử dụng, vui lòng không thay đổi thông tin này.",
-        "info",
-      );
+    if (isDemo()) {
+      showNotification("Không thể sửa tài khoản dùng thử.", "info");
       return;
     }
     if (
-      !confirm(
-        "Bạn có chắc chắn muốn xóa user này khỏi hệ thống vĩnh viễn không?",
-      )
+      !(await hoi({
+        ten: "Xóa vĩnh viễn tài khoản này?",
+        noi: users.find((u) => u.id === userId)?.email,
+        nut: "Xóa",
+      }))
     )
       return;
     try {
@@ -135,18 +130,15 @@ export default function AdminUserList({
       const result = await deleteUser(userId);
 
       if (result?.error) {
-        showNotification(result.error, "error");
+        showNotification("Chưa thể xóa tài khoản.", "error");
         return;
       }
 
+      router.refresh();
       setUsers(users.filter((u) => u.id !== userId));
-      showNotification("Đã xóa người dùng thành công.", "success");
-    } catch (error: unknown) {
-      const msg =
-        error instanceof Error
-          ? error.message
-          : "Lỗi không xác định khi xoá user";
-      showNotification(msg, "error");
+      showNotification("Đã xóa tài khoản.", "success");
+    } catch {
+      showNotification("Chưa thể xóa tài khoản.", "error");
     } finally {
       setLoadingId(null);
     }
@@ -154,11 +146,8 @@ export default function AdminUserList({
 
   const handleCreateUser = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isDemo) {
-      showNotification(
-        "Đây là trang demo, chức năng tạo người dùng bị hạn chế.",
-        "info",
-      );
+    if (isDemo()) {
+      showNotification("Trang dùng thử không cho tạo tài khoản.", "info");
       setIsCreateModalOpen(false);
       return;
     }
@@ -168,346 +157,268 @@ export default function AdminUserList({
       const result = await adminCreateUser(formData);
 
       if (result?.error) {
-        showNotification(result.error, "error");
+        showNotification(
+          result.error === "Vai trò không hợp lệ."
+            ? result.error
+            : result.error.includes("bắt buộc")
+              ? "Hãy nhập địa chỉ thư và mật khẩu."
+              : "Chưa thể tạo tài khoản. Hãy kiểm tra lại địa chỉ thư.",
+          "error",
+        );
         return;
       }
 
-      showNotification(
-        "Tạo người dùng thành công! Họ có thể đăng nhập ngay bây giờ.",
-        "success",
-      );
+      showNotification("Đã tạo tài khoản.", "success");
       setIsCreateModalOpen(false);
       setTimeout(() => window.location.reload(), 1500);
-    } catch (error: unknown) {
-      const msg =
-        error instanceof Error
-          ? error.message
-          : "Lỗi không xác định khi tạo user";
-      showNotification(msg, "error");
+    } catch {
+      showNotification("Chưa thể tạo tài khoản.", "error");
     } finally {
       setIsCreating(false);
     }
   };
 
+  const approved = users.filter((u) => !u.vai);
+  const pending = users.filter((u) => u.vai);
+  const bao = notification && (
+    <p
+      role="status"
+      className={notification.type === "error" ? "loi my-3" : "my-3"}
+    >
+      {notification.message}
+    </p>
+  );
   return (
-    <div className="space-y-6 relative">
-      <AnimatePresence>
-        {notification && (
-          <motion.div
-            initial={{ opacity: 0, y: -20, x: "-50%" }}
-            animate={{ opacity: 1, y: 0, x: "-50%" }}
-            exit={{ opacity: 0, y: -20, x: "-50%" }}
-            className={`fixed top-1/2 left-1/2 z-100 px-6 py-3 rounded-xl shadow-lg border flex items-center gap-3 min-w-[320px] max-w-[90vw] ${
-              notification.type === "success"
-                ? "bg-emerald-50/90 border-emerald-200 text-emerald-800"
-                : notification.type === "error"
-                  ? "bg-red-50/90 border-red-200 text-red-800"
-                  : "bg-amber-50/90 border-amber-200 text-amber-800"
-            }`}
-          >
-            {notification.type === "success" && (
-              <svg
-                className="size-5 shrink-0"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M5 13l4 4L19 7"
-                />
-              </svg>
-            )}
-            {notification.type === "error" && (
-              <svg
-                className="size-5 shrink-0"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-            )}
-            {notification.type === "info" && (
-              <svg
-                className="size-5 shrink-0"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            )}
-            <p className="text-sm font-medium">{notification.message}</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <div className="flex justify-end">
+    <TrangViec
+      ten="Tài khoản"
+      nut={
         <button
+          className="nut chinh"
           onClick={() => setIsCreateModalOpen(true)}
-          className="btn-primary"
         >
-          <svg
-            className="size-4"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 4v16m8-8H4"
-            />
-          </svg>
-          Thêm người dùng
+          Tạo tài khoản
         </button>
+      }
+    >
+      {hop}
+      {!isCreateModalOpen && bao}
+      <div className={s["nguoi-cho"]}>
+        {!!pending.length && (
+          <h2 className="tieu-muc">Chờ duyệt ({pending.length})</h2>
+        )}
+        {pending.map((d) => (
+          <DonDangKy
+            key={d.id}
+            d={d}
+            people={people}
+            links={links}
+            users={users}
+            reject={() => handleDelete(d.id)}
+            disabled={loadingId !== null}
+          />
+        ))}
+        <h2 className="tieu-muc">Đã duyệt</h2>
       </div>
-
-      <div className="bg-white/60 backdrop-blur-xl rounded-2xl shadow-sm border border-stone-200/60 overflow-hidden">
-        <div className="overflow-x-auto custom-scrollbar">
-          <table className="w-full text-left text-sm whitespace-nowrap">
-            <thead className="uppercase tracking-wider border-b border-stone-200/60 bg-stone-50/50">
-              <tr>
-                <th className="px-6 py-4 text-stone-500 font-semibold text-xs">
-                  Email
-                </th>
-                <th className="px-6 py-4 text-stone-500 font-semibold text-xs">
-                  Vai trò
-                </th>
-                <th className="px-6 py-4 text-stone-500 font-semibold text-xs">
-                  Trạng thái
-                </th>
-                <th className="px-6 py-4 text-stone-500 font-semibold text-xs">
-                  Ngày tạo
-                </th>
-                <th className="px-6 py-4 text-stone-500 font-semibold text-xs text-right">
-                  Thao tác
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {users.map((user) => (
-                <tr
-                  key={user.id}
-                  className="hover:bg-stone-50/80 transition-colors"
-                >
-                  <td className="px-6 py-4 font-medium text-stone-900">
-                    {user.email}
-                  </td>
-                  <td className="px-6 py-4">
-                    {user.id === currentUserId ? (
-                      <span
-                        className={`inline-flex items-center px-2 py-1 rounded-md text-xs font-medium ${
-                          user.role === "admin"
-                            ? "bg-amber-100 text-amber-800 border border-amber-200"
-                            : user.role === "editor"
-                              ? "bg-sky-100 text-sky-800 border border-sky-200"
-                              : "bg-stone-100 text-stone-600 border border-stone-200"
-                        }`}
-                      >
-                        {user.role}
-                      </span>
-                    ) : (
+      <table className="bang-lua max-lg:block lg:rounded-3xl lg:overflow-hidden lg:border-separate lg:border-spacing-0 lg:bg-(--lua-the)">
+        <thead className="max-lg:sr-only">
+          <tr>
+            <th>Thư điện tử</th>
+            <th>Vai trò</th>
+            <th>Trạng thái</th>
+            <th>Ngày tạo</th>
+            <th className="text-right">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody className="max-lg:grid max-lg:grid-cols-1 max-lg:gap-4">
+          {approved.map((user) => {
+            const self = user.id === currentUserId;
+            const busy = loadingId === user.id;
+            return (
+              <tr
+                key={user.id}
+                className="the-lua lg:border-0 lg:bg-transparent lg:p-0 max-lg:block max-lg:min-w-0 max-lg:[&>td]:flex max-lg:[&>td]:items-center max-lg:[&>td]:justify-between max-lg:[&>td]:gap-2 max-lg:[&>td]:px-0 max-lg:[&>td]:py-2"
+              >
+                <td className="font-semibold max-lg:border-t-0 max-lg:flex-col max-lg:items-start! max-lg:gap-0! lg:max-w-xs">
+                  {user.email}
+                  <div className="font-normal">
+                    {people.find((p) => p.id === user.person_id)?.full_name}
+                  </div>
+                </td>
+                <td>
+                  {self ? (
+                    <>
+                      <span className="lg:hidden">Vai trò</span>
+                      {roleLabels[user.role]}
+                    </>
+                  ) : (
+                    <>
+                      <label className="lg:sr-only" htmlFor={`role-${user.id}`}>
+                        Vai trò{" "}
+                        <span className="sr-only">của {user.email}</span>
+                      </label>
                       <select
+                        id={`role-${user.id}`}
                         value={user.role}
                         onChange={(e) =>
                           handleRoleChange(user.id, e.target.value as UserRole)
                         }
-                        disabled={loadingId === user.id}
-                        className="bg-stone-50 text-stone-700 border border-stone-200 text-xs rounded-md focus:ring-amber-500 focus:border-amber-500 px-2 py-1 hover:border-stone-300 transition-colors disabled:opacity-50 outline-none"
+                        disabled={busy}
+                        className="o-nhap w-auto"
                       >
-                        <option value="admin">Admin</option>
-                        <option value="editor">Editor</option>
-                        <option value="member">Member</option>
+                        <option value="admin">{roleLabels.admin}</option>
+                        <option value="editor">{roleLabels.editor}</option>
+                        <option value="member">{roleLabels.member}</option>
                       </select>
-                    )}
-                  </td>
-                  <td className="px-6 py-4">
-                    <button
-                      disabled={
-                        loadingId === user.id || user.id === currentUserId
-                      }
-                      onClick={() =>
-                        handleStatusChange(user.id, !user.is_active)
-                      }
-                      className={`inline-flex items-center px-2 py-1 rounded-md text-xs font-medium transition-colors ${
-                        user.is_active
-                          ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                          : "bg-stone-100 text-stone-800 border border-stone-200"
-                      } ${
-                        user.id !== currentUserId
-                          ? "hover:opacity-80 cursor-pointer"
-                          : "opacity-50 cursor-not-allowed"
-                      } disabled:opacity-50`}
-                      title={
-                        user.id !== currentUserId
-                          ? user.is_active
-                            ? "Nhấn để khoá"
-                            : "Nhấn để duyệt"
-                          : "Không thể thay đổi trạng thái của chính bạn"
-                      }
-                    >
-                      {user.is_active ? "Đã duyệt" : "Chờ duyệt"}
-                    </button>
-                  </td>
-                  <td className="px-6 py-4 text-stone-500">
-                    {new Date(user.created_at).toLocaleDateString("vi-VN")}
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    {user.id !== currentUserId && (
-                      <div className="flex justify-end items-center gap-2">
-                        <button
-                          title="Xoá người dùng"
-                          disabled={loadingId === user.id}
-                          onClick={() => handleDelete(user.id)}
-                          className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors disabled:opacity-50"
-                        >
-                          <Trash className="size-4" />
-                        </button>
-                      </div>
-                    )}
-                    {user.id === currentUserId && (
-                      <span className="text-stone-400 italic text-xs">Bạn</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {users.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-6 py-8 text-center text-stone-500"
+                    </>
+                  )}
+                </td>
+                <td>
+                  <span aria-hidden className="lg:hidden">
+                    Trạng thái
+                  </span>
+                  <button
+                    disabled={busy || self}
+                    onClick={() => handleStatusChange(user.id, !user.is_active)}
+                    className={`min-h-12 rounded-full border border-(--lua-vien) px-4 font-medium whitespace-nowrap ${user.is_active ? "bg-(--lua-nen)" : "bg-(--son) text-(--lua-the)"}`}
+                    title={
+                      self
+                        ? "Không thể thay đổi trạng thái của chính bạn"
+                        : user.is_active
+                          ? "Nhấn để khóa"
+                          : "Nhấn để mở khóa"
+                    }
                   >
-                    Không tìm thấy người dùng nào.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Create User Modal */}
+                    {user.is_active ? "Đã duyệt" : "Đã khóa"}
+                    {!self && (
+                      <span className="sr-only">
+                        {user.is_active ? " · Khóa " : " · Mở khóa "}
+                        {user.email}
+                      </span>
+                    )}
+                  </button>
+                </td>
+                <td>
+                  <span aria-hidden className="lg:hidden">
+                    Ngày tạo
+                  </span>
+                  {new Date(user.created_at).toLocaleDateString("vi-VN", {
+                    timeZone: "Asia/Ho_Chi_Minh",
+                  })}
+                </td>
+                <td className="text-right">
+                  <span aria-hidden className="lg:hidden">
+                    Thao tác
+                  </span>
+                  {self ? (
+                    "Bạn"
+                  ) : (
+                    <button
+                      title="Xóa tài khoản"
+                      aria-label={`Xóa tài khoản ${user.email}`}
+                      disabled={busy}
+                      onClick={() => handleDelete(user.id)}
+                      className="inline-grid size-12 place-items-center rounded-full text-(--son) hover:bg-(--lua-nen)"
+                    >
+                      <Trash aria-hidden className="size-5" />
+                    </button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+          {!approved.length && (
+            <tr>
+              <td colSpan={5}>Không tìm thấy tài khoản nào.</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
       {isCreateModalOpen && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-sm transition-opacity duration-300">
-          <div className="bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-stone-200/60 w-full max-w-md overflow-hidden transform transition-all">
-            <div className="px-6 py-5 border-b border-stone-100/80 flex justify-between items-center bg-stone-50/50">
-              <h3 className="text-xl font-serif font-bold text-stone-800">
-                Tạo Người Dùng Mới
-              </h3>
-              <button
-                onClick={() => setIsCreateModalOpen(false)}
-                className="text-stone-400 hover:text-stone-600 transition-colors size-8 flex items-center justify-center hover:bg-stone-100 rounded-full"
-              >
-                <svg
-                  className="size-5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
+        <HopThoai
+          ten="Tạo tài khoản"
+          dong={() => setIsCreateModalOpen(false)}
+          ban={isCreating}
+        >
+          <form onSubmit={handleCreateUser} className="wrap-anywhere">
+            <div className="space-y-4">
+              <div>
+                <label htmlFor="account-email" className="nhan">
+                  Địa chỉ thư điện tử <span className="text-(--son)">*</span>
+                </label>
+                <input
+                  type="email"
+                  id="account-email"
+                  name="email"
+                  required
+                  className="o-nhap"
+                  autoComplete="email"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="account-password" className="nhan">
+                  Mật khẩu <span className="text-(--son)">*</span>
+                </label>
+                <input
+                  type="password"
+                  id="account-password"
+                  name="password"
+                  required
+                  minLength={6}
+                  className="o-nhap"
+                  placeholder="Ít nhất 6 ký tự"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="account-role" className="nhan">
+                  Vai trò
+                </label>
+                <select
+                  id="account-role"
+                  name="role"
+                  className="o-nhap"
+                  defaultValue="member"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              </button>
+                  <option value="member">{roleLabels.member}</option>
+                  <option value="editor">{roleLabels.editor}</option>
+                  <option value="admin">{roleLabels.admin}</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="account-is_active" className="nhan">
+                  Trạng thái
+                </label>
+                <select
+                  id="account-is_active"
+                  name="is_active"
+                  className="o-nhap"
+                  defaultValue="true"
+                >
+                  <option value="true">Đã duyệt</option>
+                  <option value="false">Đã khóa</option>
+                </select>
+              </div>
             </div>
 
-            <form onSubmit={handleCreateUser} className="p-6">
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-stone-700 mb-1">
-                    Email <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    name="email"
-                    required
-                    className="w-full px-3 py-2 sm:py-2.5 bg-white text-stone-900 placeholder-stone-400 border border-stone-300 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition-colors"
-                    placeholder="email@example.com"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-stone-700 mb-1">
-                    Mật khẩu <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="password"
-                    name="password"
-                    required
-                    minLength={6}
-                    className="w-full px-3 py-2 sm:py-2.5 bg-white text-stone-900 placeholder-stone-400 border border-stone-300 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition-colors"
-                    placeholder="Ít nhất 6 ký tự"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-stone-700 mb-1">
-                    Vai trò
-                  </label>
-                  <select
-                    name="role"
-                    className="w-full px-3 py-2 sm:py-2.5 bg-white text-stone-900 placeholder-stone-400 border border-stone-300 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition-colors"
-                    defaultValue="member"
-                  >
-                    <option value="member">Thành viên (Member)</option>
-                    <option value="editor">Biên tập (Editor)</option>
-                    <option value="admin">Quản trị viên (Admin)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-stone-700 mb-1">
-                    Trạng thái
-                  </label>
-                  <select
-                    name="is_active"
-                    className="w-full px-3 py-2 sm:py-2.5 bg-white text-stone-900 placeholder-stone-400 border border-stone-300 rounded-lg shadow-sm focus:outline-none focus:ring-1 focus:ring-amber-500 focus:border-amber-500 transition-colors"
-                    defaultValue="true"
-                  >
-                    <option value="true">Đã duyệt (Active)</option>
-                    <option value="false">Chờ duyệt (Pending)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="mt-8 flex justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
-                  className="btn"
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreating}
-                  className="btn-primary"
-                >
-                  {isCreating ? "Đang tạo..." : "Tạo người dùng"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="hang-nut">
+              <button
+                type="button"
+                disabled={isCreating}
+                onClick={() => setIsCreateModalOpen(false)}
+                className="nut"
+              >
+                Hủy
+              </button>
+              <button type="submit" disabled={isCreating} className="nut chinh">
+                {isCreating ? "Đang tạo..." : "Tạo tài khoản"}
+              </button>
+            </div>
+            {bao}
+          </form>
+        </HopThoai>
       )}
-    </div>
+    </TrangViec>
   );
 }

@@ -1,3 +1,4 @@
+import { tiep } from "../tiep";
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
@@ -47,44 +48,52 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Protected routes
-  const protectedPaths = ["/dashboard"];
-  const isProtectedPath = protectedPaths.some((path) =>
-    request.nextUrl.pathname.startsWith(path),
-  );
-
-  const isLoginPage = request.nextUrl.pathname.startsWith("/login");
-
-  // Check if DB schema is initialized by checking if profiles table exists
-  if (isProtectedPath || isLoginPage) {
-    const { error: profileError } = await supabase
-      .from("profiles")
-      .select("id")
-      .limit(1);
-
-    if (
-      profileError &&
-      (profileError.code === "PGRST205" || profileError.code === "42P01")
-    ) {
-      const url = request.nextUrl.clone();
-      url.pathname = "/setup";
-      return NextResponse.redirect(url);
+  const { pathname, searchParams, search } = request.nextUrl;
+  if (
+    pathname === "/dashboard" ||
+    pathname.startsWith("/dashboard/") ||
+    pathname === "/login"
+  ) {
+    const { data, error } = user
+      ? await supabase
+          .from("profiles")
+          .select("is_active")
+          .eq("id", user.id)
+          .maybeSingle()
+      : { data: null, error: null };
+    if (error && ["PGRST205", "42P01"].includes(error.code))
+      return NextResponse.redirect(new URL("/setup", request.url));
+    if (pathname === "/login") {
+      if (data?.is_active)
+        return NextResponse.redirect(
+          new URL(tiep(searchParams.get("tiep")), request.url),
+        );
+    } else if (!data?.is_active) {
+      const member = pathname.match(/^\/dashboard\/members\/([^/]+)$/)?.[1];
+      const url = new URL("/dashboard/members", request.url);
+      if (member && member !== "new") {
+        url.search = new URLSearchParams({
+          view: "hall",
+          id: member,
+          memberModalId: member,
+        }).toString();
+        return NextResponse.redirect(url);
+      }
+      if (
+        searchParams.has("chieu") ||
+        ![
+          "/dashboard",
+          "/dashboard/members",
+          "/dashboard/events",
+          "/dashboard/kinship",
+          "/dashboard/stats",
+        ].includes(pathname)
+      ) {
+        url.pathname = "/login";
+        url.searchParams.set("tiep", tiep(pathname + search));
+        return NextResponse.redirect(url);
+      }
     }
   }
-
-  if (isProtectedPath && !user) {
-    // no user, potentially respond by redirecting the user to the login page
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
-  }
-
-  // Redirect users who are already logged in away from the login page
-  if (isLoginPage && user) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
-    return NextResponse.redirect(url);
-  }
-
   return supabaseResponse;
 }
