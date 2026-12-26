@@ -1,0 +1,56 @@
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--neutral);
+}
+.slide {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  animation:
+    drift 170s ease-in-out infinite alternate,
+    appear 1.8s ease;
+}
+.slide[data-old] {
+  animation: leave 1.8s ease forwards;
+}
+@keyframes drift {
+  0% {
+    translate: -3px 2px;
+  }
+  50% {
+    translate: 3px -2px;
+  }
+  100% {
+    translate: 1px 3px;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+/* Để yên vài giây thì giấu luôn con trỏ chuột. */
+.stage[data-hidden] {
+  cursor: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .slide[data-old] {
+    display: none;
+  }
+}
+.slide[data-tree]:not([data-old]) {
+  animation: appear 1.8s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage .slide[data-tree]:not([data-old]),
+  .slide {
+    animation: none;
+  }
+}

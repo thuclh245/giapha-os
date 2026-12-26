@@ -1,0 +1,196 @@
+.page {
+  height: 100dvh;
+  min-width: 0;
+  min-height: 0;
+  font: 400 1rem/1.5 var(--sans);
+  color: var(--primary);
+  flex-direction: column;
+  display: flex;
+}
+.stage {
+  background: color-mix(in srgb, var(--tertiary) 12%, var(--neutral));
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+.frame {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
+.world,
+.lines,
+.temple,
+.frame li {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.world {
+  transform-origin: 0 0;
+}
+.paint {
+  background: url(/giao-dien/pha-he/to-duong.webp) 50%/100% 100%;
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent, currentColor 5% 95%, transparent),
+    linear-gradient(transparent, currentColor 2% 55%, transparent 83%);
+  mask-image:
+    linear-gradient(90deg, transparent, currentColor 5% 95%, transparent),
+    linear-gradient(transparent, currentColor 2% 55%, transparent 83%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+.paint canvas {
+  width: 100%;
+  height: 84%;
+}
+.temple {
+  aspect-ratio: 16/9;
+  pointer-events: none;
+  color: color-mix(in srgb, var(--tertiary) 35%, var(--surface));
+  text-shadow: 0 1px 2px var(--primary);
+  container-type: inline-size;
+}
+.temple strong,
+.temple span {
+  text-align: center;
+  font: 700 1.52cqw/1 var(--serif);
+  white-space: nowrap;
+  position: absolute;
+}
+.temple strong {
+  width: 16.4%;
+  top: 24.6%;
+  left: 41.8%;
+  transform: translateY(-50%);
+}
+.temple span {
+  width: 4%;
+  font-size: 0.76cqw;
+  line-height: 2.45;
+  top: 32.25%;
+  left: 34.9%;
+  transform: translateY(-50%) scaleX(0.72);
+}
+.temple span:last-child {
+  left: 61.1%;
+}
+.lines {
+  pointer-events: none;
+  fill: none;
+  stroke: var(--secondary);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  overflow: visible;
+}
+.frame li {
+  pointer-events: none;
+  white-space: nowrap;
+  color: var(--son);
+  padding: 0.2rem 0.75rem;
+  font-weight: 600;
+  left: 0.5rem;
+  translate: 0 -50%;
+}
+.temple strong {
+  text-overflow: ellipsis;
+  padding-block: 0.2em;
+  overflow: hidden;
+}
+.frame ol {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+.stage[data-branch="false"] .paint {
+  mask-image:
+    linear-gradient(90deg, transparent, currentColor 5% 95%, transparent),
+    linear-gradient(transparent, currentColor 2% 33%, transparent 42%);
+}
+.frame ol {
+  z-index: 1;
+}
+.frame li,
+.stage strong.branch {
+  position: absolute;
+  z-index: 2;
+  color: var(--son);
+  max-width: 60vw;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--tertiary) 12%, var(--neutral));
+  box-shadow: 0 0 12px 8px
+    color-mix(in srgb, var(--tertiary) 12%, var(--neutral));
+}
+.stage strong.branch {
+  position: absolute;
+  z-index: 2;
+  color: var(--son);
+  max-width: 60vw;
+  top: 1.4vh;
+  left: 2vw;
+  padding: 0 8px;
+  min-height: 0;
+  font: 700 clamp(16px, 2vw, 72px)/1.2 var(--serif);
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.stage .frame li {
+  font-size: clamp(16px, 1.6vw, 60px);
+  left: 1vw;
+  padding: 0 4px;
+}
+.stage .frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(/giao-dien/trinh-chieu/gia-pha/a.webp) center / cover;
+}
+.stage[data-branch="true"] .temple {
+  visibility: hidden;
+  opacity: 0;
+}
+@media (max-width: 760px) {
+  .frame ol {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stage :is(.world, .frame ol, strong.branch) {
+    transition: opacity 0.85s ease;
+  }
+  .page[data-dimming="true"] .stage :is(.world, .frame ol, strong.branch) {
+    opacity: 0;
+    transition-duration: 0.6s;
+  }
+}
+/* Từ đường chỉ ở toàn cảnh; vào từng nhà thì nền là cảnh làng, tên không đè lên mái. */
+.stage .frame::before {
+  opacity: 0.3;
+}
+.stage[data-branch="true"] .frame::before {
+  background-image: url(/giao-dien/trinh-chieu/gia-pha/b.webp);
+  opacity: 0.62;
+}
+.caption {
+  position: absolute;
+  left: 50%;
+  top: -30px;
+  translate: -50% 0;
+  color: var(--son);
+  font: 600 17px/1.4 var(--sans);
+  white-space: nowrap;
+}
+.world span:has(> b) {
+  display: flex;
+  justify-content: center;
+  cursor: default;
+}
+.world b {
+  flex: none;
+  font-weight: 700;
+}
