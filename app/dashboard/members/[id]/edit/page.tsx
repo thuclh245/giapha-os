@@ -39,11 +39,13 @@ export default async function EditMemberPage({ params }: PageProps) {
   // Fetch Private Data
   let privateData = null;
   if (isAdmin) {
-    const { data } = await supabase
+    const { data, error: privateError } = await supabase
       .from("person_details_private")
       .select("*")
       .eq("person_id", id)
-      .single();
+      .maybeSingle();
+    // Không mở biểu mẫu với ô trống giả: bấm lưu sẽ xóa thông tin riêng đang có.
+    if (privateError) throw new Error("Không tải được thông tin riêng");
     privateData = data;
   }
 
