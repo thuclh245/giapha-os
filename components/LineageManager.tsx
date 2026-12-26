@@ -2,16 +2,7 @@
 
 import { Person, Relationship } from "@/types";
 import { createClient } from "@/utils/supabase/client";
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Loader2,
-  RefreshCw,
-  Sparkles,
-} from "lucide-react";
+import TrangViec from "./chung/TrangViec";
 import { useState } from "react";
 
 interface LineageManagerProps {
@@ -226,8 +217,7 @@ function computeBirthOrders(
 
   for (const r of relationships) {
     if (r.type === "biological_child" || r.type === "adopted_child") {
-      if (!parentChildren.has(r.person_a))
-        parentChildren.set(r.person_a, []);
+      if (!parentChildren.has(r.person_a)) parentChildren.set(r.person_a, []);
       const children = parentChildren.get(r.person_a)!;
       if (!children.includes(r.person_b)) {
         children.push(r.person_b);
@@ -338,8 +328,8 @@ export default function LineageManager({
       });
 
       setUpdates(result);
-    } catch (err) {
-      setError((err as Error).message || "Lỗi tính toán.");
+    } catch {
+      setError("Lỗi tính toán.");
     } finally {
       setComputing(false);
     }
@@ -371,8 +361,8 @@ export default function LineageManager({
         );
       }
       setApplied(true);
-    } catch (err) {
-      setError((err as Error).message || "Lỗi khi cập nhật dữ liệu.");
+    } catch {
+      setError("Lỗi khi cập nhật dữ liệu.");
     } finally {
       setApplying(false);
     }
@@ -383,209 +373,156 @@ export default function LineageManager({
     ? (updates ?? [])
     : (updates ?? []).slice(0, 20);
 
+  const canApply = updates && changedCount > 0 && !applied;
+
   return (
-    <div className="space-y-6">
-      {/* Action buttons */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <button
-          onClick={handleCompute}
-          disabled={computing || applying}
-          className="btn-secondary"
-        >
-          {computing ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <Sparkles className="size-4" />
-          )}
-          {computing ? "Đang tính..." : "Tính toán"}
-        </button>
-
-        {updates && changedCount > 0 && !applied && (
+    <TrangViec
+      ten="Thứ bậc trong họ"
+      nut={
+        <>
           <button
-            onClick={handleApply}
-            disabled={applying}
-            className="btn-primary"
+            className={canApply ? "nut" : "nut chinh"}
+            disabled={computing || applying}
+            onClick={handleCompute}
           >
-            {applying ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <RefreshCw className="size-4" />
-            )}
-            {applying
-              ? "Đang cập nhật..."
-              : `Áp dụng (${changedCount} thay đổi)`}
+            {computing ? "Đang tính…" : "Tính thử"}
           </button>
-        )}
-      </div>
-
-      {/* Error */}
-      <AnimatePresence>
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="flex items-start gap-3 bg-red-50 text-red-700 border border-red-200 rounded-xl p-4 text-sm font-medium"
-          >
-            <AlertCircle className="size-5 shrink-0 mt-0.5" />
-            {error}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Success */}
-      <AnimatePresence>
-        {applied && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            className="flex items-center gap-3 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl p-4 text-sm font-semibold"
-          >
-            <CheckCircle2 className="size-5 shrink-0" />
-            Đã áp dụng thành công {changedCount} thay đổi! Tải lại trang để xem
-            kết quả.
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Preview table */}
-      {updates && (
-        <div>
-          <div className="mb-3 flex items-center justify-between">
-            <p className="text-sm text-stone-500 font-medium">
-              <span className="text-stone-800 font-bold">{changedCount}</span>{" "}
-              thành viên sẽ được cập nhật /&nbsp;
-              <span className="text-stone-800 font-bold">
-                {updates.length}
-              </span>{" "}
-              tổng
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-stone-200/80 overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                    <tr className="bg-stone-50 border-b border-stone-200/80">
-                      <th className="text-left px-4 py-3 font-semibold text-stone-600 whitespace-nowrap">
-                        Tên
-                      </th>
-                      <th className="text-center px-4 py-3 font-semibold text-stone-600 whitespace-nowrap">
-                        Thế hệ
-                      </th>
-                      <th className="text-center px-4 py-3 font-semibold text-stone-600 whitespace-nowrap">
-                        Thứ tự
-                      </th>
-                      <th className="text-center px-4 py-3 font-semibold text-stone-600 whitespace-nowrap">
-                        Dâu/Rể
-                      </th>
-                      <th className="text-center px-4 py-3 font-semibold text-stone-600">
-                        Trạng thái
-                      </th>
-                    </tr>
-                </thead>
-                <tbody>
-                  {displayedRows.map((u, i) => (
-                    <tr
-                      key={u.id}
-                      className={`border-b border-stone-100 last:border-0 transition-colors ${
-                        u.changed ? "bg-amber-50/40" : ""
-                      } ${i % 2 === 0 && !u.changed ? "bg-white" : !u.changed ? "bg-stone-50/30" : ""}`}
-                    >
-                      <td className="px-4 py-3 font-medium text-stone-800">
-                        {u.full_name}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className="text-stone-400">
-                          {u.old_generation ?? "—"}
-                        </span>
-                        {u.old_generation !== u.new_generation && (
-                          <>
-                            <span className="mx-2 text-stone-300">→</span>
-                            <span className="font-bold text-amber-700">
-                              {u.new_generation ?? "—"}
-                            </span>
-                          </>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className="text-stone-400">
-                          {u.old_birth_order ?? "—"}
-                        </span>
-                        {u.old_birth_order !== u.new_birth_order && (
-                          <>
-                            <span className="mx-2 text-stone-300">→</span>
-                            <span className="font-bold text-amber-700">
-                              {u.new_birth_order ?? "—"}
-                            </span>
-                          </>
-                        )}
-                      </td>
-                        <td className="px-4 py-3 text-center">
-                          <span
-                            className={
-                              u.old_is_in_law !== u.new_is_in_law
-                                ? "text-stone-400"
-                                : ""
-                            }
-                          >
-                            {u.old_is_in_law
-                              ? u.gender === "male"
-                                ? "Rể"
-                                : "Dâu"
-                              : "—"}
-                          </span>
-                          {u.old_is_in_law !== u.new_is_in_law && (
-                            <>
-                              <span className="mx-2 text-stone-300">→</span>
-                              <span className="font-bold text-amber-700">
-                                {u.new_is_in_law
-                                  ? u.gender === "male"
-                                    ? "Rể"
-                                    : "Dâu"
-                                  : "Máu thịt"}
-                              </span>
-                            </>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          {u.changed ? (
-                            <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700 border border-amber-200/60">
-                              Cập nhật
-                            </span>
-                          ) : (
-                            <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-stone-100 text-stone-400 border border-stone-200/60">
-                              Không đổi
-                            </span>
-                          )}
-                        </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {updates.length > 20 && (
+          {canApply && (
             <button
-              onClick={() => setShowAll(!showAll)}
-              className="mt-3 flex items-center gap-1.5 text-sm font-medium text-stone-500 hover:text-amber-700 transition-colors mx-auto"
+              className="nut chinh"
+              disabled={applying}
+              onClick={handleApply}
             >
-              {showAll ? (
-                <>
-                  <ChevronUp className="size-4" /> Thu gọn
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="size-4" /> Xem tất cả {updates.length}{" "}
-                  thành viên
-                </>
-              )}
+              {applying
+                ? "Đang cập nhật…"
+                : `Áp dụng (${changedCount} thay đổi)`}
             </button>
           )}
+        </>
+      }
+    >
+      <details className="the-lua py-2 mb-6">
+        <summary className="cursor-pointer py-3 font-semibold text-(--son)">
+          Cách tính
+        </summary>
+        <div className="space-y-3 pb-4">
+          <p>
+            <b>Đời.</b> Từ người đầu nhánh là đời 1, mỗi thế hệ con cháu tăng
+            một đời. Vợ chồng cùng đời.
+          </p>
+          <p>
+            <b>Thứ tự sinh.</b> Anh chị em được xếp theo thứ tự đã ghi, rồi theo
+            năm sinh và thứ tự trong sổ. Không xếp dâu rể.
+          </p>
+          <p>
+            <b>Dâu rể.</b> Người chưa ghi cha mẹ, có vợ hoặc chồng đã ghi cha mẹ
+            trong họ, được tính là dâu hoặc rể.
+          </p>
         </div>
+      </details>
+      {error && (
+        <p role="alert" className="loi">
+          {error}
+        </p>
       )}
-    </div>
+      {applied && (
+        <p role="status">
+          Đã cập nhật {changedCount} hồ sơ. Tải lại trang để xem kết quả.
+        </p>
+      )}
+      {updates && (
+        <>
+          <h2 className="tieu-muc">
+            {applied ? "Kết quả" : "Xem trước"} · {changedCount}/
+            {updates.length} hồ sơ thay đổi
+          </h2>
+          <table className="bang-lua max-lg:block lg:rounded-3xl lg:overflow-hidden lg:border-separate lg:border-spacing-0 lg:bg-(--lua-the)">
+            <thead className="max-lg:sr-only">
+              <tr>
+                <th>Họ tên</th>
+                <th>Đời</th>
+                <th>Thứ tự sinh</th>
+                <th>Dâu rể</th>
+                <th>Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody className="max-lg:grid max-lg:grid-cols-1 max-lg:gap-4">
+              {displayedRows.map((u) => {
+                const role = u.gender === "male" ? "Rể" : "Dâu";
+                return (
+                  <tr
+                    key={u.id}
+                    className="the-lua lg:border-0 lg:bg-transparent lg:p-0 max-lg:block max-lg:min-w-0 max-lg:[&>td]:flex max-lg:[&>td]:justify-between max-lg:[&>td]:gap-2 max-lg:[&>td]:px-0 max-lg:[&>td]:py-2"
+                  >
+                    <td className="font-semibold max-lg:border-t-0 lg:max-w-xs">
+                      {u.full_name}
+                    </td>
+                    <ThayDoi
+                      ten="Đời"
+                      cu={u.old_generation}
+                      moi={u.new_generation}
+                    />
+                    <ThayDoi
+                      ten="Thứ tự sinh"
+                      cu={u.old_birth_order}
+                      moi={u.new_birth_order}
+                    />
+                    <ThayDoi
+                      ten="Dâu rể"
+                      cu={u.old_is_in_law ? role : null}
+                      moi={
+                        u.new_is_in_law
+                          ? role
+                          : u.old_is_in_law
+                            ? "Người trong họ"
+                            : null
+                      }
+                    />
+                    <td>
+                      <span className="lg:hidden" aria-hidden>
+                        Trạng thái
+                      </span>
+                      {u.changed
+                        ? applied
+                          ? "Đã cập nhật"
+                          : "Thay đổi"
+                        : "Không đổi"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {updates.length > 20 && (
+            <button className="nut mt-4" onClick={() => setShowAll(!showAll)}>
+              {showAll ? "Thu gọn" : `Xem tất cả ${updates.length} người`}
+            </button>
+          )}
+        </>
+      )}
+    </TrangViec>
+  );
+}
+function ThayDoi({
+  ten,
+  cu,
+  moi,
+}: {
+  ten: string;
+  cu: string | number | null;
+  moi: string | number | null;
+}) {
+  return (
+    <td>
+      <span className="lg:hidden" aria-hidden>
+        {ten}
+      </span>
+      <span>
+        {cu ?? "—"}
+        {cu !== moi && (
+          <strong className="text-(--son)"> → {moi ?? "—"}</strong>
+        )}
+      </span>
+    </td>
   );
 }
