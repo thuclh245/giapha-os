@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import HopThoai, { useXacNhan } from "./chung/HopThoai";
 import { createClient } from "@/utils/supabase/client";
 import { GalleryItem } from "@/types";
@@ -13,11 +14,11 @@ const dateFormat = new Intl.DateTimeFormat("vi-VN", {
 function date(value: string | null) {
   return value && Number.isFinite(Date.parse(value))
     ? dateFormat.format(new Date(value))
-    : "Ảnh chưa ghi ngày";
+    : "";
 }
 function Photo({ item }: { item: GalleryItem }) {
   const [failed, setFailed] = useState(false);
-  return failed || !item.image_url ? (
+  return failed || !item.image_url?.trim() ? (
     <span className="block p-8 text-center">Không mở được ảnh</span>
   ) : (
     <Image
@@ -66,6 +67,7 @@ export default function GalleryGrid({
         .from("gallery_items")
         .delete()
         .eq("id", item.id)
+        .eq("image_url", item.image_url)
         .select("id")
         .single();
       if (error) throw error;
@@ -73,10 +75,24 @@ export default function GalleryGrid({
       let fileFailed = false;
       const fileName = item.image_url?.split("/").pop();
       if (fileName) {
-        const { error } = await supabase.storage
-          .from("gallery")
-          .remove([fileName]);
-        fileFailed = !!error;
+        try {
+          const bucket = supabase.storage.from("gallery");
+          // Không xóa theo tên cuối của URL ngoài album hoặc tệp còn dùng chung.
+          if (bucket.getPublicUrl(fileName).data.publicUrl === item.image_url) {
+            const { data, error } = await supabase
+              .from("gallery_items")
+              .select("id")
+              .eq("image_url", item.image_url)
+              .limit(1);
+            if (error) throw error;
+            if (!data.length) {
+              const removed = await bucket.remove([fileName]);
+              fileFailed = !!removed.error || !removed.data?.length;
+            }
+          }
+        } catch {
+          fileFailed = true;
+        }
       }
 
       if (fileFailed)
@@ -94,7 +110,7 @@ export default function GalleryGrid({
     }
   };
 
-  if (!items.length) return <p>Nhà mình chưa có ảnh nào.</p>;
+  if (!items.length) return null;
   const ordered = [...items].sort((a, b) =>
     a.event_date && b.event_date
       ? b.event_date.localeCompare(a.event_date) ||
@@ -105,7 +121,7 @@ export default function GalleryGrid({
   const groups = new Map<string, GalleryItem[]>();
   for (const item of ordered) {
     const decade = Math.floor(Number(item.event_date?.slice(0, 4)) / 10) * 10;
-    const key = decade ? "Những năm " + decade : "Ảnh chưa ghi ngày";
+    const key = decade ? "Những năm " + decade : "";
     const group = groups.get(key) ?? [];
     group.push(item);
     groups.set(key, group);
@@ -123,11 +139,15 @@ export default function GalleryGrid({
       <div className={styles.book}>
         {Array.from(groups, ([era, photos]) => (
           <section key={era}>
-            <h2 className={era === "Ảnh chưa ghi ngày" ? "" : "so"}>{era}</h2>
+            {era && <h2>{era}</h2>}
             {photos.map((item) => (
-              <button key={item.id} onClick={() => setSelectedId(item.id)}>
+              <button
+                key={item.id}
+                aria-label={item.title ? undefined : "Xem ảnh"}
+                onClick={() => setSelectedId(item.id)}
+              >
                 <Photo key={item.image_url} item={item} />
-                <strong>{item.title || "Ảnh gia đình"}</strong>
+                {item.title && <strong>{item.title}</strong>}
                 {item.event_date && <span>{date(item.event_date)}</span>}
               </button>
             ))}
@@ -156,7 +176,8 @@ export default function GalleryGrid({
                     disabled={isDeleting}
                     onClick={() => move(-1)}
                   >
-                    ← Trước
+                    <ArrowLeft aria-hidden size={24} strokeWidth={2.25} />
+                    Trước
                   </button>
                 )}
                 <span>
@@ -168,14 +189,17 @@ export default function GalleryGrid({
                     disabled={isDeleting}
                     onClick={() => move(1)}
                   >
-                    Sau →
+                    Sau
+                    <ArrowRight aria-hidden size={24} strokeWidth={2.25} />
                   </button>
                 )}
               </div>
               <Photo key={current.id} item={current} />
               <div className={styles.caption} aria-live="polite">
                 <strong>
-                  {current.title} · {date(current.event_date)}
+                  {[current.title, date(current.event_date)]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </strong>
                 {current.description && <p>{current.description}</p>}
               </div>

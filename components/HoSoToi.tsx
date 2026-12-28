@@ -30,6 +30,17 @@ export default function HoSoToi({
     [saved, remember] = useState(p.avatar_url),
     [busy, wait] = useState(false),
     [message, report] = useState("");
+  // Bản đã lưu gần nhất, để chỉ gửi ô vừa sửa.
+  const luu = useRef<Record<string, string | number | null>>({
+    birth_day: p.birth_day,
+    birth_month: p.birth_month,
+    birth_year: p.birth_year,
+    ...Object.fromEntries(
+      (Object.keys(fields) as (keyof typeof fields)[]).map((k) => [k, p[k]?.trim() || null]),
+    ),
+  });
+  // Ô đã gửi mà chưa rõ kết quả thì lần sau phải gửi lại.
+  const cho = useRef(new Set<string>());
   useEffect(
     () => () => {
       if (preview?.startsWith("blob:")) URL.revokeObjectURL(preview);
@@ -39,9 +50,10 @@ export default function HoSoToi({
   const branch = getLineageBranch(p);
   const birth = [p.birth_day, p.birth_month, p.birth_year]
     .join("/")
-    .replace(/^\/\/$/, "");
+    .replace(/^\/\//, "");
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy) return;
     const form = new FormData(e.currentTarget);
     const date = String(form.get("birth")).replace(/\s/g, "");
     if (
@@ -53,18 +65,38 @@ export default function HoSoToi({
     const [birth_day, birth_month, birth_year] = (
       date.includes("/") ? date.split("/") : ["", "", date]
     ).map((v) => (v ? Number(v) : null));
-    const payload: Record<string, string | number | null> = {
+    // Dùng năm nhuận khi chỉ biết ngày và tháng.
+    const lastDay = birth_month
+      ? new Date(Date.UTC(birth_year ?? 2000, birth_month, 0)).getUTCDate()
+      : 31;
+    if (
+      (date && !birth_day && !birth_month && !birth_year) ||
+      birth_year === 0 ||
+      (birth_month !== null && (birth_month < 1 || birth_month > 12)) ||
+      (birth_day !== null && (birth_day < 1 || birth_day > lastDay))
+    )
+      return report("Ngày sinh không hợp lệ. Hãy kiểm tra lại.");
+    const moi: Record<string, string | number | null> = {
       birth_day,
       birth_month,
       birth_year,
     };
     for (const name of Object.keys(fields))
-      payload[name] = String(form.get(name)).trim() || null;
+      moi[name] = String(form.get(name)).trim() || null;
+    const khac = (k: string) => cho.current.has(k) || moi[k] !== (luu.current[k] ?? null);
+    const ngay = Object.keys(moi).some((k) => k.startsWith("birth_") && khac(k));
+    const payload = Object.fromEntries(
+      Object.entries(moi).filter(([k]) => (k.startsWith("birth_") ? ngay : khac(k))),
+    );
     const storage = supabase.storage.from("avatars");
     let uploaded = "";
     wait(true);
     report("");
     try {
+      // Tab khác có thể đã đăng nhập tài khoản khác trong lúc mở biểu mẫu.
+      const { data: current, error: readError } = await supabase.rpc("ho_so_cua_toi");
+      if (readError || current?.id !== p.id)
+        return report("Hãy tải lại trang để kiểm tra hồ sơ.");
       let next = saved;
       if (photo) {
         const ext = photo.type.split("/")[1];
@@ -75,9 +107,14 @@ export default function HoSoToi({
         next = storage.getPublicUrl(path).data.publicUrl;
       } else if (photo === null) next = null;
       if (next !== saved) payload.avatar_url = next;
-      const { error } = await supabase.rpc("sua_ho_so_cua_toi", { payload });
+      for (const k of Object.keys(moi)) if (k in payload) cho.current.add(k);
+      const { error, status } = await supabase.rpc("sua_ho_so_cua_toi", { payload });
       if (error) {
-        if (uploaded) await storage.remove([uploaded]);
+        // Khi mất phản hồi, hồ sơ có thể đã trỏ đến ảnh mới.
+        if (!status || status >= 500)
+          return report("Mất kết nối. Hãy kiểm tra lại hồ sơ.");
+        if (uploaded && (await storage.remove([uploaded])).error)
+          return report("Không lưu được hồ sơ và không gỡ được ảnh vừa tải.");
         return report(
           error.message.includes("Ảnh")
             ? "Ảnh không hợp lệ."
@@ -86,6 +123,8 @@ export default function HoSoToi({
               : "Không lưu được hồ sơ.",
         );
       }
+      luu.current = moi;
+      cho.current.clear();
       remember(next);
       show(next);
       change(undefined);
@@ -101,9 +140,8 @@ export default function HoSoToi({
           .eq("avatar_url", saved)
           .limit(1);
         if (
-          !error &&
-          data?.length === 0 &&
-          (await storage.remove([path])).error
+          error ||
+          (data?.length === 0 && (await storage.remove([path])).error)
         )
           report("Đã lưu hồ sơ. Không gỡ được ảnh cũ.");
       }
@@ -166,8 +204,8 @@ export default function HoSoToi({
         )}
       </section>
       <section className="the-lua">
-        <form onSubmit={save} onChange={() => report("")}>
-          <div className={s.hai}>
+        <form method="post" onSubmit={save} onChange={() => report("")}>
+          <fieldset disabled={busy} className={s.hai}>
             <label>
               Ngày sinh
               <input
@@ -183,19 +221,22 @@ export default function HoSoToi({
                 <input name={k} className="o-nhap" defaultValue={p[k] ?? ""} />
               </label>
             ))}
+          </fieldset>
+          <div className={s.khoa}>
+            <span>Bố mẹ</span>
+            <b>{parents}</b>
           </div>
           <div className={s.khoa}>
-            Bố mẹ<b>{parents}</b>
-          </div>
-          <div className={s.khoa}>
-            {p.gender === "male"
-              ? "Vợ"
-              : p.gender === "female"
-                ? "Chồng"
-                : "Vợ/chồng"}
+            <span>
+              {p.gender === "male"
+                ? "Vợ"
+                : p.gender === "female"
+                  ? "Chồng"
+                  : "Vợ/chồng"}
+            </span>
             <b>{partners}</b>
           </div>
-          <p>Sai tên hay quan hệ, bạn nhờ người quản lý sửa giúp.</p>
+          <p>Nếu tên hoặc quan hệ bị sai, hãy nhờ quản trị viên sửa giúp.</p>
           <p role="status" className="loi">
             {message}
           </p>

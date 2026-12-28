@@ -9,7 +9,7 @@
   padding: 1.5rem;
 }
 .root dialog.sap::backdrop {
-  background: color-mix(in srgb, var(--primary) 75%, transparent);
+  background: color-mix(in srgb, #6b3a1c 32%, transparent);
 }
 .root form:where(:not(dialog *)),
 .root label:where(:not(dialog *)) {
@@ -28,12 +28,12 @@
   padding: 0.6rem;
   border: 1px solid var(--secondary);
   border-radius: 16px;
-  background: var(--surface);
+  background: var(--lua-the);
 }
 .root dialog input[type="text"]:not(:global(.o-nhap)) {
   border: 1px solid var(--lua-vien);
   border-radius: 14px;
-  background: var(--surface);
+  background: var(--lua-the);
 }
 .root form:where(:not(dialog *)) div,
 .root .bar {
@@ -47,17 +47,8 @@
 }
 
 .root {
-  /* Lụa cho nền trang, giấy cho ô lịch, nét kẻ nâu vàng để tách hẳn ba lớp. */
-  --lua: color-mix(in srgb, var(--tertiary) 17%, var(--neutral));
-  --giay: color-mix(in srgb, var(--tertiary) 4%, var(--surface));
-  --net: color-mix(in srgb, var(--tertiary) 42%, var(--border));
   overflow-wrap: anywhere;
-  background: linear-gradient(
-    160deg,
-    var(--lua),
-    color-mix(in srgb, var(--tertiary) 9%, var(--neutral)) 55%,
-    var(--lua)
-  );
+  background: var(--lua-nen);
 }
 .root svg {
   display: inline-block;
@@ -71,6 +62,10 @@
   stroke-linecap: round;
   vertical-align: -0.22em;
 }
+.root .pager svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
 .root select {
   font: inherit;
   font-weight: 700;
@@ -83,7 +78,7 @@
   padding: 0.5rem;
 }
 .root select:hover {
-  border-color: var(--border);
+  border-color: var(--lua-vien);
 }
 
 /* Lịch bên trái, ngày đang chọn bên phải, vừa một màn hình. */
@@ -121,6 +116,10 @@
 .jump summary {
   cursor: pointer;
   list-style: none;
+  min-height: 3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font: 700 var(--chu-2) / 1.3 var(--serif);
   font-variant-numeric: lining-nums;
   color: var(--son);
@@ -151,8 +150,8 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 0.35rem;
   padding: 0.9rem;
-  background: var(--giay);
-  border: 1px solid var(--net);
+  background: var(--lua-the);
+  border: 1px solid var(--lua-vien);
   border-radius: 24px;
   box-shadow: var(--shadow-hover);
 }
@@ -166,17 +165,18 @@
   font-size: var(--chu-3);
 }
 .jump > div > button {
+  min-height: 3rem;
   padding: 0.6rem 0.2rem;
   border-radius: 16px;
   font-size: var(--chu-nho);
   font-weight: 600;
 }
 .jump > div > button:hover {
-  background: var(--lua);
+  background: var(--lua-nen);
 }
 .jump > div > button[aria-current] {
   background: var(--son);
-  color: var(--surface);
+  color: var(--lua-the);
 }
 .month :global(.nut) {
   white-space: nowrap;
@@ -184,16 +184,16 @@
 .root .grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  background: var(--net);
+  background: var(--lua-vien);
   gap: 1px;
-  border: 1px solid var(--net);
+  border: 1px solid var(--lua-vien);
   box-shadow: var(--shadow-hover);
   border-radius: 24px;
   overflow: hidden;
 }
 .grid > div {
   background: var(--son);
-  color: var(--surface);
+  color: var(--lua-the);
   text-align: center;
   font-weight: 600;
   font-size: var(--chu-nho);
@@ -206,11 +206,10 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: 0;
-  overflow: hidden;
+  min-height: min-content;
   text-align: left;
   border: 0;
-  background: var(--giay);
+  background: var(--lua-the);
   padding: 0.35rem 0.5rem;
   line-height: 1.3;
 }
@@ -219,6 +218,12 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.3rem;
+}
+.numbers b,
+.jump p strong,
+.names :is([data-kind="gio"], [data-kind="sinh"]) {
+  font-weight: 700;
+  font-family: var(--serif);
 }
 .numbers b {
   font-size: clamp(1.5rem, 2vw, 2.4rem);
@@ -236,18 +241,18 @@
   color: var(--son);
 }
 .grid button:nth-child(7n) {
-  background: color-mix(in srgb, var(--son) 6%, var(--giay));
+  background: color-mix(in srgb, var(--son) 6%, var(--lua-the));
 }
 .grid .outside,
 .grid .outside:nth-child(7n) {
-  background: color-mix(in srgb, var(--tertiary) 13%, var(--neutral));
+  background: var(--lua-nen);
 }
-.grid .outside .numbers {
+.grid .outside:not([aria-current]) .numbers b {
   opacity: 0.7;
 }
 .names {
   display: grid;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 600;
   min-width: 0;
 }
@@ -258,9 +263,12 @@
   min-width: 0;
 }
 .names > span > span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+/* Đã có tên việc thì bỏ biểu tượng, chỉ màn hẹp mới cần. */
+.names svg {
+  display: none;
 }
 .names [data-kind="gio"],
 .names [data-kind="le"] {
@@ -273,7 +281,7 @@
   padding-inline: 0.45rem;
 }
 .root .grid button:hover {
-  background: color-mix(in srgb, var(--tertiary) 14%, var(--surface));
+  background: var(--lua-nen);
 }
 .root .grid [aria-pressed="true"] {
   background: var(--lua-nen);
@@ -307,8 +315,8 @@
 }
 .detail,
 .sapToi {
-  background: var(--giay);
-  border: 1px solid var(--net);
+  background: var(--lua-the);
+  border: 1px solid var(--lua-vien);
   border-radius: 24px;
   box-shadow: var(--shadow-hover);
 }
@@ -319,9 +327,9 @@
   /* Tranh đúng của ngày đang chọn, như trên tờ lịch tivi. */
   padding: 1.2rem 1.3rem 1.2rem 38%;
   background:
-    linear-gradient(to left, var(--giay) 45%, transparent 82%),
+    linear-gradient(to left, var(--lua-the) 45%, transparent 82%),
     var(--anh) left 85% / cover no-repeat;
-  border-bottom: 1px solid var(--net);
+  border-bottom: 1px solid var(--lua-vien);
 }
 .detail > header span {
   color: var(--secondary);
@@ -345,7 +353,7 @@
 }
 .root article + article {
   margin-top: 0.7rem;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--lua-vien);
 }
 .root article strong {
   display: block;
@@ -361,7 +369,7 @@
   padding: 0.9rem 1.3rem;
 }
 .viec + .items {
-  border-top: 1px solid var(--net);
+  border-top: 1px solid var(--lua-vien);
 }
 .sapToi {
   display: flex;
@@ -385,7 +393,7 @@
   align-items: center;
   gap: 1rem;
   padding: 0.6rem 1.3rem;
-  border-top: 1px solid var(--net);
+  border-top: 1px solid var(--lua-vien);
   text-align: left;
   font-size: var(--chu-nho);
   color: var(--secondary);
@@ -423,7 +431,7 @@
   overflow: auto;
   width: min(88rem, 97%);
   max-height: 96dvh;
-  background: color-mix(in srgb, var(--tertiary) 12%, var(--neutral));
+  background: var(--lua-nen);
 }
 .sap .bar h2 {
   margin-right: auto;
@@ -440,7 +448,7 @@
   text-align: left;
   border-radius: 24px;
   background: var(--son);
-  color: var(--surface);
+  color: var(--lua-the);
 }
 .nearest > b {
   font: 700 clamp(1.9rem, 3vw, 3rem)/1.1 var(--serif);
@@ -465,8 +473,8 @@
   gap: 0.7rem;
 }
 .year section {
-  background: var(--giay);
-  border: 1px solid var(--net);
+  background: var(--lua-the);
+  border: 1px solid var(--lua-vien);
   border-radius: 16px;
   padding: 0.5rem 0.9rem 0.6rem;
   min-height: 8.2rem;
@@ -483,7 +491,7 @@
   align-items: baseline;
   color: var(--son);
   font-size: var(--chu-3);
-  border-bottom: 1px solid var(--net);
+  border-bottom: 1px solid var(--lua-vien);
   padding-bottom: 0.2rem;
   margin-bottom: 0.2rem;
 }
@@ -495,7 +503,12 @@
   display: flex;
   gap: 0.6rem;
   width: 100%;
+  min-height: 2rem;
+  align-items: center;
   padding-block: 0.15rem;
+  @media (max-width: 1024px), (pointer: coarse) {
+    min-height: 3rem;
+  }
   text-align: left;
   font-size: var(--chu-nho);
   line-height: 1.35;
@@ -541,21 +554,33 @@
   .root .grid {
     flex: 1;
     min-height: 0;
+    overflow-y: auto;
+  }
+  .root .grid > div {
+    position: sticky;
+    top: 0;
+    z-index: 1;
   }
   .root aside {
     min-height: 0;
   }
   .detail {
-    flex: 0 1 auto;
-    min-height: 15rem;
+    flex: none;
     display: flex;
     flex-direction: column;
   }
+  .detail:has(.items) {
+    flex: 0 1 auto;
+    min-height: 15rem;
+    overflow: auto;
+  }
+  .detail > header,
+  .viec,
+  .items {
+    flex: none;
+  }
   .sapToi {
     flex: 1 1 14rem;
-  }
-  .items {
-    overflow: auto;
   }
 }
 @media (max-width: 1023px) {
@@ -587,20 +612,32 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 0.9rem;
   }
+}
+@media (max-width: 740px) {
   .month {
-    grid-template-columns: 1fr auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 0.5rem;
   }
   .month > .pager {
-    grid-column: 1/-1;
+    order: -1;
+    flex-basis: 100%;
     justify-content: space-between;
     gap: 0.2rem;
   }
-  .month > .loc {
-    grid-row: 2;
+  .month:not(:has(.loc)):has(.phai > :only-child) .pager {
+    flex: 1;
   }
-  .month > .phai {
-    grid-area: 2/2;
+  .month:not(:has(.loc)):has(.phai > :only-child) summary {
+    font-size: clamp(1rem, 4.6vw, var(--chu-2));
+    padding-inline: 0;
+  }
+  .month:not(:has(.loc)):has(.phai > :only-child) .jump {
+    position: static;
+  }
+  .month > .loc {
+    position: static;
   }
   .pager button {
     min-width: 44px;
@@ -608,6 +645,12 @@
   .root .month :global(.nut) {
     padding-inline: 0.7rem;
   }
+  .jump summary {
+    font-size: clamp(1.25rem, 6.8vw, var(--chu-2));
+    padding-inline: 0.25rem;
+  }
+}
+@media (max-width: 1023px) {
   .grid > div span {
     display: none;
   }
@@ -632,16 +675,20 @@
     font-size: 1.3rem;
   }
   .numbers small {
-    font-size: 14px;
+    white-space: nowrap;
+    font-size: 1rem;
     line-height: 1.1;
   }
   .names {
     display: flex;
     justify-content: center;
-    font-size: 14px;
+    flex-wrap: wrap;
   }
   .names > span > span {
     display: none;
+  }
+  .names svg {
+    display: block;
   }
   .calendar,
   .root aside {
@@ -659,7 +706,23 @@
 }
 /* Bảng lọc vừa khít bề ngang phần lịch. */
 @media (max-width: 560px) {
+  .root .loc [role="group"] > div {
+    flex-wrap: wrap;
+  }
+  .root .loc [role="group"] button {
+    font-size: 1rem;
+    min-height: 3rem;
+    padding-inline: 0.5rem;
+  }
   .root .loc > div {
     width: calc(100vw - 1.3rem);
   }
+}
+
+.root article strong,
+.sapToi strong,
+.nearest strong,
+.year button:is([data-kind="gio"], [data-kind="sinh"]) span {
+  font-family: var(--serif);
+  font-weight: 700;
 }

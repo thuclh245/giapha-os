@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { choNguoiXem } from "@/utils/nguoi-xem";
 import { normalizeFamilyRelationships } from "@/utils/treeHelpers";
 import { getLineageBranch } from "@/utils/lineage";
+import { docBang } from "@/utils/thu-bac";
 import { tinhTrang } from "@/utils/deceased";
 import { homNayVN } from "@/utils/lich-viet/viec-ho";
 import { classifyFamily, forest } from "./layout";
@@ -30,17 +31,18 @@ export async function loadProfile(
       relationships: source.relationships ?? [],
     };
   const known = source.fetchFullPerson ? undefined : source.persons;
-  const [people, links, details, one] = await Promise.all([
+  // Supabase chỉ trả 1.000 dòng mỗi lần, quan hệ trong họ đã nhiều hơn.
+  const tatCa = async <T,>(table: string) => ({
+    data: await docBang<T>(db, table, "*"),
+    error: null,
+  });
+  const [people, links, details, one, own] = await Promise.all([
     known
       ? { data: known, error: null }
-      : db
-          .from("persons")
-          .select("*")
-          .order("birth_year", { nullsFirst: false })
-          .abortSignal(signal),
+      : tatCa<Person>("persons"),
     source.relationships
       ? { data: source.relationships, error: null }
-      : db.from("relationships").select("*").abortSignal(signal),
+      : tatCa<Relationship>("relationships"),
     admin && !publicOnly
       ? db
           .from("person_details_private")
@@ -52,13 +54,38 @@ export async function loadProfile(
     !publicOnly && known && (source.reload || !known.some((q) => q.id === id))
       ? db.from("persons").select("*").eq("id", id).abortSignal(signal).single()
       : null,
+    // Vừa thêm xong thì quan hệ trong trang chưa kịp có người này.
+    !publicOnly && source.relationships && source.reload
+      ? db
+          .from("relationships")
+          .select("*")
+          .or(`person_a.eq.${id},person_b.eq.${id}`)
+          .abortSignal(signal)
+      : null,
   ]);
-  if (people.error || links.error || details?.error || one?.error)
+  if (
+    people.error ||
+    links.error ||
+    details?.error ||
+    one?.error ||
+    own?.error
+  )
     throw Error("Không tải được hồ sơ");
   const list: Person[] = one?.data
     ? [...people.data.filter((q: Person) => q.id !== id), one.data]
     : people.data;
-  const visible = choNguoiXem(list, links.data as Relationship[], edit);
+  const visible = choNguoiXem(
+    list,
+    own?.data
+      ? [
+          ...(links.data as Relationship[]).filter(
+            (r) => r.person_a !== id && r.person_b !== id,
+          ),
+          ...own.data,
+        ]
+      : (links.data as Relationship[]),
+    edit,
+  );
   const map = new Map(visible.persons.map((q) => [q.id, q]));
   const rels = normalizeFamilyRelationships(visible.relationships, map);
   const family = classifyFamily(visible.persons, rels);
@@ -99,7 +126,7 @@ export async function loadProfile(
   ]
     .filter(Boolean)
     .join(" · ");
-  const years = age(p, today);
+  const years = status === "chua-ro" ? null : age(p, today);
   const life = years != null && years >= 0 ? years + " tuổi" : "";
   const birth = date(p.birth_year, p.birth_month, p.birth_day);
   const rows: [string, string][] = [
@@ -148,11 +175,11 @@ export async function loadProfile(
   const note = String(extra?.note ?? p.note ?? "")
     .replace(/(Chi thứ|Ngày thu thập):\s*[\d/]+\.?/g, "")
     .replace(/(Vợ|Chồng) của Lê [^.\d]*\.?/g, "")
-    .replace(/(^|\s)Con nuôi\.?(?=\s|$)/gi, " ")
+    .replace(/[\s(,;.–-]*con\s+nuôi[\s),;:.–-]*/gi, " ")
     .replace(/\s+/g, " ")
     .replace(/^\s*Chi \d+\.?\s*$/, "") // Số chi đã nằm dưới tên.
     .trim();
-  if (note) rows.push(["Ghi chú", note]);
+  if (!publicOnly && note) rows.push(["Ghi chú", note]);
   const href =
     "/dashboard/members?view=hall&" +
     (parents.length + partners.length + children.length ? "id=" : "rootId=") +

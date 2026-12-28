@@ -46,7 +46,7 @@ export default function CuTo({
           .insert({
             full_name: name,
             gender,
-            is_deceased: true,
+            is_deceased: false,
             note: [NOTE, text("ghi-chu")].filter(Boolean).join(". "),
           })
           .select("id")
@@ -72,12 +72,12 @@ export default function CuTo({
     } catch {
       // Xóa người vừa tạo thì quan hệ của họ cũng mất theo, bấm lại không sinh trùng.
       const undo = made.length
-        ? await supabase.from("persons").delete().in("id", made)
-        : { error: null };
+        ? await supabase.from("persons").delete().in("id", made).select("id")
+        : { error: null, data: [] };
       setError(
-        undo.error
-          ? "Chưa lưu xong và chưa gỡ được phần vừa ghi. Hãy xem lại trong Danh sách."
-          : "Chưa lưu được. Chưa có gì thay đổi, xin thử lại.",
+        undo.error || undo.data?.length !== made.length
+          ? "Chỉ lưu được một phần. Hãy kiểm tra Danh sách."
+          : "Không lưu được. Xin thử lại.",
       );
     } finally {
       setBusy(false);
@@ -89,6 +89,9 @@ export default function CuTo({
       ref={dialog}
       className={s.founderForm}
       aria-labelledby="cu-to"
+      onCancel={(e) => {
+        if (busy) e.preventDefault();
+      }}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
@@ -104,13 +107,23 @@ export default function CuTo({
             !person && (
               <label key={title}>
                 {title}
-                <input name={i ? "ba" : "ong"} autoComplete="off" />
+                <input
+                  className="o-nhap"
+                  disabled={busy}
+                  name={i ? "ba" : "ong"}
+                  autoComplete="off"
+                />
               </label>
             ),
         )}
         <label>
           Ghi chú
-          <input name="ghi-chu" autoComplete="off" />
+          <input
+            className="o-nhap"
+            disabled={busy}
+            name="ghi-chu"
+            autoComplete="off"
+          />
         </label>
         {error && <p role="alert">{error}</p>}
         <div>

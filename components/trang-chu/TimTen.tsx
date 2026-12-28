@@ -38,21 +38,25 @@ export default function TimTen({
       role="search"
       onSubmit={(e) => {
         e.preventDefault();
-        if (matches.length) router.push(matches[0].url);
+        if (!open) setOpen(true);
+        else if (matches.length) router.push(matches[0].url);
       }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
         const items = Array.from(
           e.currentTarget.querySelectorAll<HTMLElement>("input,a"),
         );
         if (e.key === "Escape") {
+          e.preventDefault();
           items[0].focus();
           setOpen(false);
         }
         if (e.key === "ArrowUp" || e.key === "ArrowDown") {
           e.preventDefault();
+          if (!open) return setOpen(true);
           items[
             (items.indexOf(e.target as HTMLElement) +
               (e.key === "ArrowUp" ? -1 : 1) +

@@ -1,4 +1,5 @@
 "use client";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import NgayDuong from "../lich/NgayDuong";
 import {
   useState,
@@ -94,9 +95,7 @@ function Sheet({
             )
           ? "tet"
           : undefined;
-  const image = le
-    ? "/giao-dien/lich/le/" + le + ".webp"
-    : tranhNgay(d.ngay, d.thang);
+  const image = tranhNgay(date, holiday);
   const message = d.viec
     .filter((v) => v.loai === "gio" || v.loai === "le")
     .map((v) => (v.loai === "gio" ? "Giỗ " + v.ten : v.ten))
@@ -187,8 +186,11 @@ export default function ToLich({
   ...data
 }: DuLieu & { tv?: boolean; preview?: string }) {
   const today = useToday(data.today);
-  const [picked, pick] = useState(valid(preview) ? preview : null);
+  const [picked, pick] = useState(
+    valid(preview) && preview !== data.today ? preview : null,
+  );
   const value = picked ?? today;
+  const [reset, setReset] = useState(0);
   const [old, setOld] = useState<string | null>(null);
   const start = useRef<{
     x: number;
@@ -233,7 +235,10 @@ export default function ToLich({
       data-tv={tv || undefined}
       aria-label="Tờ lịch từng ngày"
     >
-      <div aria-hidden className="pointer-events-none fixed inset-0 -z-1 bg-(--lua-nen)" />
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 -z-1 bg-(--lua-nen)"
+      />
       {!tv && (
         <div className={s.chon}>
           <Link className="nut" href="/dashboard/events">
@@ -245,17 +250,23 @@ export default function ToLich({
               aria-label="Hôm trước"
               onClick={() => move(-1)}
             >
-              ←
+              <ArrowLeft aria-hidden size={28} strokeWidth={2.25} />
             </button>
-            <NgayDuong key={value} value={value} onChange={change} />
+            <NgayDuong key={value + reset} value={value} onChange={change} />
             <button
               className="nut"
               aria-label="Hôm sau"
               onClick={() => move(1)}
             >
-              →
+              <ArrowRight aria-hidden size={28} strokeWidth={2.25} />
             </button>
-            <button className="nut" onClick={() => change(today)}>
+            <button
+              className="nut"
+              onClick={() => {
+                setReset((n) => n + 1);
+                change(today);
+              }}
+            >
               Hôm nay
             </button>
           </span>

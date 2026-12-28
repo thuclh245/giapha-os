@@ -21,7 +21,7 @@
     "jszip": "^3.10.1",
     "lucide-react": "^1.16.0",
     "lunar-javascript": "^1.7.7",
-    "next": "16.2.6",
+    "next": "16.4.6",
     "papaparse": "^5.5.3",
     "react": "19.2.6",
     "react-dom": "19.2.6",
@@ -36,7 +36,7 @@
     "@types/react-dom": "^19.2.3",
     "@types/three": "^0.187.0",
     "eslint": "^9.39.4",
-    "eslint-config-next": "16.2.6",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4.3.0",
     "typescript": "^5.9.3"
   },

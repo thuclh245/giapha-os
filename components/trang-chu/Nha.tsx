@@ -17,6 +17,7 @@ import {
 import PhongCanh from "./PhongCanh";
 import TimTen from "./TimTen";
 import DoiNgay from "./DoiNgay";
+import { iso } from "../lich/ngay";
 import s from "./Nha.module.css";
 
 /** Mọi nơi bấm vào một người đều mở cuốn thư, phía sau là cây đang đứng ở người đó. */
@@ -98,7 +99,7 @@ export default function Nha({ people, relationships, events, show }: Props) {
   const sap = holiday ? [...viecHo, holiday] : viecHo;
   return (
     <main className={s.home} inert={show}>
-      <DoiNgay show={show} day={solarText(today)} />
+      <DoiNgay show={show} day={iso(today)} />
       <div className={show ? s.show : undefined}>
         <section className={s.hero}>
           <PhongCanh />

@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 
 const muc = [
   ["/dashboard/users", "Tài khoản"],
-  ["/dashboard/lineage", "Đời và thứ bậc"],
+  ["/dashboard/lineage", "Kiểm tra"],
   ["/dashboard/data", "Sao lưu"],
 ] as const;
 

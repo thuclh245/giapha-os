@@ -39,29 +39,6 @@ function ConGiap({ ten }: { ten: string }) {
   );
 }
 
-export function tranhLichTV(ngay: number, thang: number, le = "") {
-  const hoi =
-    le === "Giỗ Tổ Hùng Vương"
-      ? "hung-vuong"
-      : le === "Tết Trung thu"
-        ? "trung-thu"
-        : ["Giao thừa", "Mùng Một Tết", "Mùng Hai Tết", "Mùng Ba Tết"].includes(
-              le,
-            )
-          ? "tet"
-          : "";
-  if (hoi) return `/giao-dien/lich/le/${hoi}.webp`;
-  const mua =
-    thang >= 11 || thang === 1
-      ? ["cai-vang", "lau-trang"]
-      : thang <= 4
-        ? ["dao-phai", "mai-vang"]
-        : null;
-  if (mua && (ngay % 5 === 1 || ngay % 5 === 3))
-    return `/giao-dien/trinh-chieu/lich/${mua[ngay % 5 === 1 ? 0 : 1]}.webp`;
-  return tranhNgay(ngay, thang);
-}
-
 function tenViec(v: Viec) {
   return (
     (v.loai === "gio" ? "Giỗ " : v.loai === "sinh" ? "Sinh nhật " : "") + v.ten
@@ -98,16 +75,24 @@ function lapLich(
   const viec = [...d.viec].sort(
     (a, b) => Number(b.loai === "le") - Number(a.loai === "le"),
   );
-  const anh = tranhLichTV(d.ngay, d.thang, le);
-  const hoi = anh.match(/\/le\/(.+)\.webp/)?.[1] as
-    keyof typeof verses | undefined;
+  const anh = tranhNgay(date, le);
+  const hoi: keyof typeof verses | undefined =
+    le === "Giỗ Tổ Hùng Vương"
+      ? "hung-vuong"
+      : le === "Tết Trung thu"
+        ? "trung-thu"
+        : le && /^Giao thừa$|^Mùng .+ Tết$/.test(le)
+          ? "tet"
+          : undefined;
   return { d, sap, viec, anh, cau: hoi ? verses[hoi] : d.cau };
 }
 
 export default function LichTV({
   data: { persons, customEvents },
   today,
+  paused,
 }: {
+  paused: boolean;
   data: DuLieu;
   today: string;
 }) {
@@ -121,14 +106,13 @@ export default function LichTV({
   useEffect(() => {
     function sync() {
       if (nen.current)
-        nen.current.style.animationPlayState = document.hidden
-          ? "paused"
-          : "running";
+        nen.current.style.animationPlayState =
+          paused || document.hidden ? "paused" : "running";
     }
     sync();
     document.addEventListener("visibilitychange", sync);
     return () => document.removeEventListener("visibilitychange", sync);
-  }, []);
+  }, [paused]);
 
   return (
     <div className={s.stage}>

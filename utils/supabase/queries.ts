@@ -1,5 +1,5 @@
 import { Profile } from "@/types";
-import { createClient } from "@/utils/supabase/server";
+import { createClient, loiXacThucTamThoi } from "@/utils/supabase/server";
 import { cookies } from "next/headers";
 import { cache } from "react";
 
@@ -13,8 +13,9 @@ export const getUser = cache(async () => {
   const supabase = await getSupabase();
   const {
     data: { user },
+    error,
   } = await supabase.auth.getUser();
-
+  if (loiXacThucTamThoi(error)) throw error;
   return user;
 });
 
@@ -27,11 +28,12 @@ export const getProfile = cache(async (userId?: string) => {
   }
 
   const supabase = await getSupabase();
-  const { data: profile } = await supabase
+  const { data: profile, error } = await supabase
     .from("profiles")
     .select("*")
     .eq("id", id)
-    .single();
+    .maybeSingle();
+  if (error) throw error;
 
   if (profile && !profile.is_active)
     return { ...profile, role: "member", person_id: null } as Profile;
@@ -40,5 +42,5 @@ export const getProfile = cache(async (userId?: string) => {
 
 export const getIsAdmin = cache(async () => {
   const profile = await getProfile();
-  return profile?.role === "admin";
+  return profile?.is_active === true && profile.role === "admin";
 });

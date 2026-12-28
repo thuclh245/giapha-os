@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: var(--neutral);
+  background: var(--lua-nen);
 }
 .slide {
   position: absolute;

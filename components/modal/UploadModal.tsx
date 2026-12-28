@@ -4,7 +4,7 @@ import { uploadGalleryImage } from "@/utils/supabase/storage";
 import { createClient } from "@/utils/supabase/client";
 import Image from "next/image";
 import { useState, useRef, useEffect } from "react";
-import HopThoai from "../chung/HopThoai";
+import HopThoai, { useXacNhan } from "../chung/HopThoai";
 import { CalendarDays } from "lucide-react";
 import styles from "../anh-gia-dinh/album.module.css";
 
@@ -33,6 +33,7 @@ export default function UploadModal({
   onSuccess,
   initialData,
 }: UploadModalProps) {
+  const [ask, dialog] = useXacNhan();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState(initialData?.image_url || "");
   const [title, setTitle] = useState(initialData?.title || "");
@@ -44,6 +45,8 @@ export default function UploadModal({
   );
   const eventDate = photoDate(dateText);
   const [isUploading, setIsUploading] = useState(false);
+  // Bấm lại sau khi lỗi thì dùng tiếp mã và ảnh đã tải, không tạo thêm.
+  const lan = useRef<{ id?: string; file?: File; url?: string }>({});
   const [error, setError] = useState<string | null>(null);
 
   const dateInputRef = useRef<HTMLInputElement>(null);
@@ -58,7 +61,7 @@ export default function UploadModal({
   function choose(selected?: File) {
     if (!selected) return;
     if (
-      !selected.type.startsWith("image/") ||
+      !/^image\/(jpeg|png|webp|gif|avif|heic|heif)$/.test(selected.type) ||
       selected.size > 10 * 1024 * 1024
     ) {
       setError("Chọn tệp ảnh tối đa 10 MB.");
@@ -70,6 +73,7 @@ export default function UploadModal({
   }
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isUploading) return;
     if (dateText && !dateInputRef.current?.value) {
       setError("Ngày chụp không hợp lệ. Hãy nhập ngày/tháng/năm.");
       return;
@@ -78,8 +82,8 @@ export default function UploadModal({
       setError("Vui lòng chọn ảnh.");
       return;
     }
-    if (!title) {
-      setError("Vui lòng nhập tiêu đề.");
+    if (!title.trim()) {
+      setError("Hãy nhập tên ảnh.");
       return;
     }
 
@@ -90,20 +94,21 @@ export default function UploadModal({
       let finalUrl = initialData?.image_url || "";
 
       // 1. Upload to storage (only if new file selected)
-      if (file) {
+      if (file && lan.current.file === file) finalUrl = lan.current.url!;
+      else if (file) {
         const { url, error: uploadError } = await uploadGalleryImage(file);
         if (uploadError || !url) {
           throw new Error("Lỗi khi tải ảnh lên. Vui lòng thử lại.");
         }
         finalUrl = url;
+        lan.current = { ...lan.current, file, url };
       }
 
       // 2. Save to database
       const supabase = createClient();
-      const { data: userData } = await supabase.auth.getUser();
 
       const itemData = {
-        title,
+        title: title.trim(),
         description: description || null,
         image_url: finalUrl,
         event_date:
@@ -118,14 +123,18 @@ export default function UploadModal({
         const { error: dbError } = await supabase
           .from("gallery_items")
           .update(itemData)
-          .eq("id", initialData.id);
+          .eq("id", initialData.id)
+          .select("id")
+          .single();
         if (dbError) throw dbError;
       } else {
-        // Insert
-        const { error: dbError } = await supabase.from("gallery_items").insert([
+        const { data: userData } = await supabase.auth.getUser();
+        if (!userData.user) throw new Error("Phiên đăng nhập đã hết hạn.");
+        const { error: dbError } = await supabase.from("gallery_items").upsert([
           {
+            id: (lan.current.id ??= crypto.randomUUID()),
             ...itemData,
-            created_by: userData?.user?.id || null,
+            created_by: userData.user.id,
           },
         ]);
         if (dbError) throw dbError;
@@ -142,6 +151,7 @@ export default function UploadModal({
   };
 
   const resetForm = () => {
+    lan.current = {};
     setFile(null);
     setPreview("");
     setTitle("");
@@ -153,7 +163,15 @@ export default function UploadModal({
     }
   };
 
-  const handleClose = () => {
+  const handleClose = async () => {
+    if (isUploading) return;
+    const changed =
+      file ||
+      title !== (initialData?.title ?? "") ||
+      description !== (initialData?.description ?? "") ||
+      dateText !== displayDate(initialData?.event_date ?? "");
+    if (changed && !(await ask({ ten: "Bỏ thay đổi chưa lưu?", nut: "Bỏ thay đổi" })))
+      return;
     resetForm();
     onClose();
   };
@@ -165,6 +183,7 @@ export default function UploadModal({
       dong={handleClose}
       ban={isUploading}
     >
+      {dialog}
       <form
         className={styles.edit}
         onSubmit={handleSubmit}
@@ -182,7 +201,7 @@ export default function UploadModal({
               ref={fileInputRef}
               disabled={isUploading}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif"
               onChange={(e) => choose(e.target.files?.[0])}
             />
           </label>
@@ -197,17 +216,21 @@ export default function UploadModal({
               src={preview}
               alt="Ảnh xem trước"
             />
-            <button
-              type="button"
-              className="nut"
-              onClick={() => {
-                setFile(null);
-                setPreview("");
-                if (fileInputRef.current) fileInputRef.current.value = "";
-              }}
-            >
-              Bỏ chọn ảnh
-            </button>
+            {file && (
+              <button
+                type="button"
+                className="nut"
+                disabled={isUploading}
+                onClick={() => {
+                  setFile(null);
+                  setPreview(initialData?.image_url ?? "");
+                  setError(null);
+                  if (fileInputRef.current) fileInputRef.current.value = "";
+                }}
+              >
+                Bỏ chọn ảnh
+              </button>
+            )}
           </div>
         )}
         {error && (
@@ -218,6 +241,7 @@ export default function UploadModal({
         <label className="nhan" htmlFor="photo-title">
           Tên ảnh
           <input
+            disabled={isUploading}
             id="photo-title"
             className="o-nhap mt-1 font-normal"
             required
@@ -230,6 +254,7 @@ export default function UploadModal({
             Ngày chụp (nếu nhớ)
           </label>
           <input
+            disabled={isUploading}
             id="photo-date"
             className="o-nhap pr-14"
             placeholder="Ngày/tháng/năm"
@@ -239,6 +264,7 @@ export default function UploadModal({
           <div className="absolute bottom-0 right-0 grid size-12 place-items-center focus-within:outline-2">
             <CalendarDays aria-hidden />
             <input
+              disabled={isUploading}
               ref={dateInputRef}
               type="date"
               aria-label="Chọn ngày chụp trên lịch"
@@ -258,6 +284,7 @@ export default function UploadModal({
         <label className="nhan" htmlFor="photo-description">
           Chú thích
           <textarea
+            disabled={isUploading}
             id="photo-description"
             className="o-nhap mt-1 font-normal"
             rows={3}
@@ -276,7 +303,7 @@ export default function UploadModal({
           </button>
           <button
             className="nut chinh"
-            disabled={isUploading || (!initialData && !file) || !title}
+            disabled={isUploading || (!initialData && !file) || !title.trim()}
           >
             {isUploading
               ? "Đang lưu…"

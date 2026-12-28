@@ -162,7 +162,7 @@ export default function MemberDetailContent({
       >[0]
     | null
   >(null);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<boolean | null>(null);
   const [today, setToday] = useState<Date | null>(null);
   useEffect(() => {
     const timer = window.setTimeout(() => setToday(homNayVN()), 0);
@@ -227,10 +227,9 @@ export default function MemberDetailContent({
     p.birth_order &&
       (p.birth_order === 1 ? "Con trưởng" : "Con thứ " + p.birth_order),
   ];
-  const details = { ...p, ...(isAdmin ? privateData : null) };
   const note = canEdit
-    ? String(details.note ?? "")
-    : String(details.note ?? "")
+    ? String(p.note ?? "")
+    : String(p.note ?? "")
         .replace(/(^|\s)Con nuôi\.?(?=\s|$)/gi, "")
         .trim();
 
@@ -362,15 +361,15 @@ export default function MemberDetailContent({
             <div className={s.manage}>
               <Link href={`/dashboard/members/${p.id}/edit`}>Sửa hồ sơ</Link>
               <button
-                aria-expanded={editing}
+                aria-expanded={!!editing}
                 onClick={() => setEditing(!editing)}
               >
                 {editing ? "Xem gia đình" : "Sửa quan hệ"}
               </button>
             </div>
           )}
-          {canEdit && editing ? (
-            <div className={s.family}>
+          {canEdit && editing !== null && (
+            <div hidden={!editing} className={s.family}>
               <RelationshipManager
                 person={p}
                 isAdmin={isAdmin}
@@ -378,12 +377,12 @@ export default function MemberDetailContent({
                 onStatsLoaded={family ? undefined : setStats}
               />
             </div>
-          ) : family ? (
+          )}
+          {canEdit && editing ? null : family ? (
             <div className={s.tree}>
               {family.parents.length > 0 && row(family.parents, "up")}
               {row([{ person: p, label: "" }, ...family.partners])}
               {row(family.childrenList, "down")}
-              {!connected && <p>Chưa ghi quan hệ gia đình.</p>}
               {family.inLaws.length > 0 && (
                 <div className={s.extra}>{row(family.inLaws)}</div>
               )}
@@ -417,7 +416,7 @@ export default function MemberDetailContent({
               .join(" · ")}
           </p>
           <p className="whitespace-pre-wrap my-4">
-            {note ? (expanded ? note : note.slice(0, 300)) : "Chưa có ghi chú."}
+            {expanded ? note : note.slice(0, 300)}
           </p>
           {note.length > 300 && (
             <button
@@ -428,7 +427,7 @@ export default function MemberDetailContent({
               {expanded ? "Thu gọn" : "Xem thêm"}
             </button>
           )}
-          {isAdmin ? (
+          {privateData && (
             <dl>
               {(
                 [
@@ -436,23 +435,22 @@ export default function MemberDetailContent({
                   ["Nghề nghiệp", "occupation"],
                   ["Nơi ở", "current_residence"],
                 ] as const
-              ).map(([label, key]) => (
-                <div key={key}>
-                  <dt>{label}</dt>
-                  <dd>{String(details[key] || "Chưa cập nhật")}</dd>
-                </div>
-              ))}
+              ).map(
+                ([label, key]) =>
+                  !!privateData[key] && (
+                    <div key={key}>
+                      <dt>{label}</dt>
+                      <dd>{String(privateData[key])}</dd>
+                    </div>
+                  ),
+              )}
             </dl>
-          ) : (
-            <p>
-              Chỉ quản trị viên xem được số điện thoại, nghề nghiệp và nơi ở.
-            </p>
           )}
           <Supplement key={p.id} person={p} />
           {canEdit && (
             <div className="mt-6 border-t border-(--border) pt-4">
               <p className="mb-2 text-base">
-                Chỉ xoá được khi hồ sơ không còn liên kết gia đình.
+                Người còn con trong gia phả thì chưa xóa được.
               </p>
               <DeleteMemberButton
                 memberId={p.id}

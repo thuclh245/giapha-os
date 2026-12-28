@@ -1,6 +1,6 @@
 "use client";
 
-import { computeKinship } from "@/utils/kinshipHelpers";
+import { computeKinship, type KinshipResult } from "@/utils/kinshipHelpers";
 import styles from "./xung-ho/kinship.module.css";
 import HopThoai from "./chung/HopThoai";
 import Portrait from "./chung/ChanDung";
@@ -198,92 +198,113 @@ function Picker({
   );
 }
 
-// Only draw recorded parent links to the ancestor named by computeKinship.
 function Chart({
   persons,
   relationships,
   a,
   b,
-  description,
-}: Props & { a: PersonNode; b: PersonNode; description: string }) {
-  const parents = new Map<string, string[]>();
-  for (const r of relationships)
-    if (r.type === "biological_child" || r.type === "adopted_child") {
-      const ids = parents.get(r.person_b) ?? [];
-      ids.push(r.person_a);
-      parents.set(r.person_b, ids);
-    }
-  function trace(start: string) {
-    const child = new Map<string, string | null>([[start, null]]);
-    for (const id of child.keys())
-      for (const parent of parents.get(id) ?? [])
-        if (!child.has(parent)) child.set(parent, id);
-    return child;
-  }
-  const left = trace(a.id),
-    right = trace(b.id);
-  const roots = persons.filter(
-    (p) =>
-      left.has(p.id) &&
-      right.has(p.id) &&
-      description.endsWith("(Tổ tiên chung: " + p.full_name + ")"),
-  );
+  result,
+}: Props & {
+  a: PersonNode;
+  b: PersonNode;
+  result: KinshipResult;
+}) {
   const byId = new Map(persons.map((p) => [p.id, p]));
-  function member(p: PersonNode) {
+  function member(id: string) {
+    const p = byId.get(id);
     return (
-      <div className={styles.member} key={p.id}>
-        <Portrait person={p} />
-        {p.full_name}
+      p && (
+        <div className={styles.member} key={id}>
+          <Portrait person={p} />
+          <span className={styles.name}>{p.full_name}</span>
+        </div>
+      )
+    );
+  }
+  if (result.route) {
+    return (
+      <div className={styles.branches}>
+        <div className={styles.branch}>
+          {result.route.map(({ id, relation }) => (
+            <div
+              key={id}
+              className={relation ? styles.row : "flex justify-center"}
+            >
+              {relation && <span className="w-full">{relation}</span>}
+              {member(id)}
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
-  if (roots.length !== 1)
-    return description === "Quan hệ Hôn nhân" ? (
-      <div className={styles.row}>
-        {member(a)}
-        {member(b)}
-      </div>
-    ) : null;
-  const root = roots[0];
-  function branch(children: Map<string, string | null>) {
-    const nodes = [];
-    for (let id = children.get(root.id); id; id = children.get(id)) {
-      const p = byId.get(id);
-      if (!p) return null;
-      nodes.push(
-        <div className={styles.row} key={id}>
-          {member(p)}
-        </div>,
-      );
-    }
-    return nodes.length ? <div className={styles.branch}>{nodes}</div> : null;
-  }
-  const split = root !== a && root !== b;
-  const sharedParents = split
-    ? persons.filter(
-        (p) =>
-          p.id !== root.id &&
-          parents.get(left.get(root.id) ?? "")?.includes(p.id) &&
-          parents.get(right.get(root.id) ?? "")?.includes(p.id) &&
-          relationships.some(
-            (r) =>
-              r.type === "marriage" &&
-              ((r.person_a === root.id && r.person_b === p.id) ||
-                (r.person_b === root.id && r.person_a === p.id)),
-          ),
+  if (!result.chart) return null;
+  const { roots, left, right } = result.chart;
+  const split = left.length > 0 && right.length > 0;
+  const top = [...roots];
+  // Giữ cả cha và mẹ khi hai nhánh cùng xuất phát từ một cặp.
+  if (split && roots.length === 1) {
+    const parents = (id: string) =>
+      relationships
+        .filter(
+          (r) =>
+            r.person_b === id &&
+            (r.type === "biological_child" || r.type === "adopted_child"),
+        )
+        .map((r) => r.person_a);
+    const other = parents(right[0]);
+    for (const id of parents(left[0])) {
+      if (
+        !top.includes(id) &&
+        other.includes(id) &&
+        relationships.some(
+          (r) =>
+            r.type === "marriage" &&
+            ((r.person_a === roots[0] && r.person_b === id) ||
+              (r.person_b === roots[0] && r.person_a === id)),
+        )
       )
-    : [];
-
+        top.push(id);
+    }
+  }
+  // Khi tính qua hôn nhân, người được chọn đứng cạnh vợ hoặc chồng.
+  function partner(path: string[], person: PersonNode) {
+    return path.at(-1) !== person.id && !top.includes(person.id)
+      ? person.id
+      : null;
+  }
+  const partnerA = partner(left, a);
+  const partnerB = partner(right, b);
+  if (!left.length && partnerA) top.push(partnerA);
+  if (!right.length && partnerB) top.push(partnerB);
+  function branch(path: string[], spouse: string | null) {
+    if (!path.length) return null;
+    return (
+      <div className={styles.branch}>
+        {path.map((id, i) => (
+          <div className={styles.row} key={id}>
+            {member(id)}
+            {i === path.length - 1 && spouse && member(spouse)}
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <>
-      {split && <h3>Tổ tiên chung gần nhất</h3>}
+      {split && (
+        <h3>
+          {roots.length
+            ? "Tổ tiên chung gần nhất"
+            : "Tổ chung theo quy ước của dòng họ"}
+        </h3>
+      )}
       <div className={styles.row + " " + (split ? styles.fork : "")}>
-        {member(root)}
-        {sharedParents.map(member)}
+        {top.map(member)}
       </div>
       <div className={styles.branches}>
-        {branch(left)}
-        {branch(right)}
+        {branch(left, partnerA)}
+        {branch(right, partnerB)}
       </div>
     </>
   );
@@ -294,19 +315,19 @@ const BANG = [
   ["Mẹ", "Mẹ của mình", "má, mạ, u, bu, bầm"],
   ["Ông, bà", "Cha mẹ của bố hoặc mẹ", "ôn, mệ"],
   ["Cụ, kỵ", "Từ ba đời trên trở lên", "cố, sơ"],
-  ["Bác", "Anh của bố, và vợ của bác", ""],
+  ["Bác", "Anh, chị của bố hoặc mẹ và vợ, chồng của bác", ""],
   ["Chú", "Em trai của bố", ""],
   ["Thím", "Vợ của chú", "mự"],
-  ["Cô", "Chị em gái của bố", "o"],
-  ["Cậu", "Anh em trai của mẹ", ""],
+  ["Cô", "Em gái của bố", "o"],
+  ["Cậu", "Em trai của mẹ", ""],
   ["Mợ", "Vợ của cậu", ""],
-  ["Dì", "Chị em gái của mẹ", ""],
+  ["Dì", "Em gái của mẹ", ""],
   ["Dượng", "Chồng của cô hoặc dì", ""],
-  ["Anh trai", "Con trai sinh trước mình", "eng, anh hai"],
-  ["Chị gái", "Con gái sinh trước mình", "chị hai"],
-  ["Em", "Người sinh sau mình", "mi, út"],
+  ["Anh trai", "Con trai cùng cha hoặc mẹ, sinh trước mình", "eng, anh hai"],
+  ["Chị gái", "Con gái cùng cha hoặc mẹ, sinh trước mình", "chị hai"],
+  ["Em", "Con cùng cha hoặc mẹ, sinh sau mình", "mi, út"],
   ["Anh, chị, em họ", "Cùng đời, khác nhánh, theo thứ bậc của bố mẹ", ""],
-  ["Con, cháu, chắt, chít", "Các đời dưới, lần lượt", ""],
+  ["Con, cháu, chắt, chút", "Các đời dưới, lần lượt", ""],
   ["Thông gia", "Cha mẹ hai bên của đôi vợ chồng", "sui gia"],
 ] as const;
 
@@ -339,6 +360,7 @@ export default function KinshipFinder({ persons, relationships }: Props) {
 
   useEffect(() => {
     try {
+      if (!p1Id && !p2Id) return;
       if (p1Id) localStorage.setItem("kinship_p1", p1Id);
       else localStorage.removeItem("kinship_p1");
 
@@ -415,7 +437,7 @@ export default function KinshipFinder({ persons, relationships }: Props) {
                 )}
               </div>
               <div className={styles.tools}>
-                {result.pathLabels.length > 0 && (
+                {(result.chart || result.route) && (
                   <button
                     className="nut chinh"
                     aria-haspopup="dialog"
@@ -454,7 +476,7 @@ export default function KinshipFinder({ persons, relationships }: Props) {
               relationships={relationships}
               a={personA}
               b={personB}
-              description={result.description}
+              result={result}
             />
             <div className="mt-4">
               {result.pathLabels.map((label, i) => (
@@ -462,6 +484,7 @@ export default function KinshipFinder({ persons, relationships }: Props) {
               ))}
             </div>
             {(result.aCallsB.includes("/") ||
+              result.bCallsA.includes("/") ||
               result.aCallsB.includes("họ hàng")) && (
               <p>
                 Cách gọi còn tùy giới tính, thứ tự sinh và bên nội hay ngoại.

@@ -1,6 +1,6 @@
 "use client";
 
-import HopThoai from "../chung/HopThoai";
+import HopThoai, { useXacNhan } from "../chung/HopThoai";
 import CuonThu from "@/components/pha-he/CuonThu";
 import { prepare } from "@/components/pha-he/chuyenDongCuonThu";
 
@@ -8,7 +8,7 @@ import MemberForm from "@/components/MemberForm";
 import { Person, Relationship } from "@/types";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useLayoutEffect, useEffect, useState, useRef } from "react";
+import { useLayoutEffect, useEffect, useEffectEvent, useState, useRef } from "react";
 import { useMemberListView } from "@/context/MemberListContext";
 import { useUser } from "@/components/UserProvider";
 
@@ -30,6 +30,19 @@ export default function MemberDetailModal({
   const { isAdmin, isEditor: canEdit } = useUser();
   const router = useRouter();
 
+  const [ask, dialog] = useXacNhan();
+  const [busy, setBusy] = useState(false);
+  const dirty = useRef(false);
+  async function leave(action: () => void) {
+    if (busy || dialog) return;
+    if (dirty.current && !(await ask({
+      ten: "Bỏ các thay đổi chưa lưu?",
+      nut: "Bỏ thay đổi",
+    }))) return;
+    dirty.current = false;
+    action();
+  }
+
   const [editing, setEditing] = useState<Person | null>(null);
   const [fresh, refreshData] = useState<string | null>(null);
   const [held, hold] = useState(false);
@@ -42,6 +55,26 @@ export default function MemberDetailModal({
     if (!memberId) hold(false);
   }
   const active = held || formOpen;
+  const browserBack = useEffectEvent((event: PopStateEvent, href: string) => {
+    if (!busy && !dirty.current) {
+      if (!isEditing) setShowCreateMember(false);
+      return;
+    }
+    // Giữ URL hiện tại trước khi Next đồng bộ lại mã người từ lịch sử.
+    event.stopImmediatePropagation();
+    history.pushState(isEditing ? { cuonThu: true } : { themNguoi: true }, "", href);
+    void leave(closeModal);
+  });
+  useEffect(() => {
+    dirty.current = false;
+    if (!formOpen) return;
+    const href = location.href;
+    if (!isEditing && !history.state?.themNguoi)
+      history.pushState({ themNguoi: true }, "", href);
+    const pop = (event: PopStateEvent) => browserBack(event, href);
+    window.addEventListener("popstate", pop, true);
+    return () => window.removeEventListener("popstate", pop, true);
+  }, [formOpen, isEditing, memberId]);
   const session = useRef(false);
   const backing = useRef(false);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -122,8 +155,10 @@ export default function MemberDetailModal({
       dismiss();
       return;
     }
+    const creating = history.state?.themNguoi;
     setMemberModalId(null);
     setShowCreateMember(false);
+    if (creating) history.back();
     setEditing(null);
     hold(false);
   }
@@ -138,6 +173,7 @@ export default function MemberDetailModal({
   function handleCreateSuccess(id: string) {
     setShowCreateMember(false);
     refreshData(id);
+    session.current = !!history.state?.themNguoi;
     setMemberModalId(id);
     router.refresh();
   }
@@ -167,31 +203,47 @@ export default function MemberDetailModal({
     <HopThoai
       rong="60rem"
       ten={isEditing ? "Sửa hồ sơ" : "Thêm người"}
-      dong={closeModal}
+      ban={busy}
+      dong={() => void leave(closeModal)}
     >
+      {dialog}
       {formInitialData ? (
         <>
           <div className="flex flex-wrap justify-between gap-2 mb-4">
-            <button type="button" className="nut px-3" onClick={back}>
+            <button type="button" className="nut px-3" disabled={busy} onClick={() => void leave(back)}>
               Quay lại
             </button>
-            <Link className="nut px-3" href={`/dashboard/members/${memberId}`}>
+            <Link
+              className="nut px-3"
+              href={`/dashboard/members/${memberId}`}
+              aria-disabled={busy}
+              onNavigate={(e) => {
+                e.preventDefault();
+                void leave(() => router.push(`/dashboard/members/${memberId}`));
+              }}
+            >
               Sửa quan hệ
             </Link>
           </div>
           <MemberForm
+            key={formInitialData.id}
+            onDirty={() => { dirty.current = true; }}
+            onBusy={setBusy}
             initialData={formInitialData}
             isEditing
             isAdmin={isAdmin}
             onSuccess={handleEditSuccess}
-            onCancel={back}
+            onCancel={() => void leave(back)}
           />
         </>
       ) : (
         <MemberForm
           isAdmin={isAdmin}
+          onDirty={() => { dirty.current = true; }}
+          onBusy={setBusy}
+          giaPha={persons && relationships && { persons, relationships }}
           onSuccess={handleCreateSuccess}
-          onCancel={closeModal}
+          onCancel={() => void leave(closeModal)}
         />
       )}
     </HopThoai>

@@ -1,6 +1,6 @@
 import css from "./cuon-thu.module.css";
 export const base = "/giao-dien/pha-he/cuon-thu/";
-export const doc = () => innerWidth <= 680;
+export const doc = () => innerWidth <= 680 && innerHeight >= innerWidth;
 // Dùng chung lượt giải mã giữa lúc rảnh và lần bấm mở hồ sơ.
 const decoded = new Map<string, Promise<void>>();
 export function prepare() {
@@ -48,17 +48,35 @@ export function scrollMotion(thu: HTMLElement) {
     const W = innerWidth,
       H = Math.max(240, innerHeight),
       d = doc();
+    // Trục dài 1,2 lần chiều cao lụa. Chừa chỗ hai bên cho tua.
+    const limit = Math.min((H - 32) / 1.2, W * 0.62);
     S = d
-      ? Math.min(W * 0.82, (H - 150) / 1.9)
-      : Math.min(H * 0.7, (W * 0.9) / 2.06);
-    N = d ? Math.min(S * 1.05, (H - 190) / 2) : S * 0.9372;
-    T = S * 0.074;
+      ? Math.min(W * 0.82, Math.max(268, H * 0.46))
+      : Math.min(H * 0.7, W * 0.44, limit);
+    N = d
+      ? Math.min(S * 1.05, H / 2 - S * 0.34)
+      : Math.min(W * 0.41, Math.max(limit * 0.9372, 300));
+
     for (const [k, v] of [
       ["--S", S + "px"],
       ["--N", N + "px"],
       ["--tam", String(TAM)],
     ])
       thu.style.setProperty(k, v);
+    fit();
+    if (!d && thu.querySelector("h1")) {
+      const overflow = [E("." + css.tin), E("." + css.nha)].map(
+        (el) => el.scrollHeight - el.clientHeight,
+      );
+      // Nội dung chiếm 78% lụa sau khi trừ hai dải gấm.
+      const extra = Math.max(...overflow);
+      if (extra > 0) {
+        S = Math.min(limit, S + Math.ceil((extra + 2) / 0.78));
+        thu.style.setProperty("--S", S + "px");
+      }
+    }
+    T = S * 0.074;
+    fade();
   }
   const xOf = (p: number) => T + p * (N - T);
   function cac() {
@@ -237,30 +255,44 @@ export function scrollMotion(thu: HTMLElement) {
   }
 
   function fit() {
-    const h = thu.querySelector("h1");
+    const h = thu.querySelector<HTMLElement>("h1 span");
     if (!h) return;
     h.style.fontSize = "";
-    const width = h.parentElement!.clientWidth * 0.5;
-    if (width && h.scrollWidth > width)
-      h.style.fontSize =
-        (parseFloat(getComputedStyle(h).fontSize) * width) / h.scrollWidth +
-        "px";
+    h.style.whiteSpace = "nowrap";
+    const width = h.clientWidth;
+    if (width && h.scrollWidth > width) {
+      const size = parseFloat(getComputedStyle(h).fontSize);
+      h.style.fontSize = Math.max(16, (size * (width - 2)) / h.scrollWidth) + "px";
+    }
+    h.style.whiteSpace = "";
+  }
+  function fade() {
+    for (const el of thu.querySelectorAll<HTMLElement>(
+      "." + css.giua + ", ." + css.tin + ", ." + css.nha,
+    )) {
+      el.classList.toggle(
+        css.conTiep,
+        el.clientHeight > 0 && el.scrollHeight - el.clientHeight > el.scrollTop + 1,
+      );
+    }
   }
   function resize() {
     thu.parentElement!.className =
       css.dialog + " " + (doc() ? css.doc : css.ngang);
     do_();
     dat(p);
-    fit();
     batTua(true);
   }
   resize();
   const visible = () => batTua(!document.hidden);
   document.addEventListener("visibilitychange", visible);
   window.addEventListener("resize", resize);
+  thu.addEventListener("scroll", fade, true);
   it.addEventListener("change", resize);
   document.fonts.ready.then(() => {
-    if (thu.isConnected) fit();
+    if (!thu.isConnected) return;
+    fit();
+    fade();
   });
   return {
     wait: (ms: number) =>
@@ -268,7 +300,7 @@ export function scrollMotion(thu: HTMLElement) {
         ? Promise.resolve()
         : new Promise<void>((resolve) => setTimeout(resolve, ms)),
     open(change: boolean) {
-      fit();
+      do_();
       lan(1, change ? 950 : 1350, "cubic-bezier(.4,.02,.12,1)");
       if (it.matches) batTua(true);
     },
@@ -285,6 +317,7 @@ export function scrollMotion(thu: HTMLElement) {
       batTua(false);
       nhom.forEach((a) => a.cancel());
       window.removeEventListener("resize", resize);
+      thu.removeEventListener("scroll", fade, true);
       it.removeEventListener("change", resize);
       document.removeEventListener("visibilitychange", visible);
     },

@@ -62,22 +62,31 @@
     font-size: var(--chu-3);
     margin: 0.7rem 0 1.4rem;
   }
-  .intro .dem {
+  .intro a.dem {
+    display: inline-block;
+    color: var(--son);
     font-weight: 600;
     text-decoration: underline;
     text-decoration-color: var(--lua-vien);
     text-decoration-thickness: 2px;
     text-underline-offset: 0.35em;
   }
-  .dem:hover {
-    color: var(--son);
+  .dem,
+  .strip li a {
+    position: relative;
+  }
+  .dem::before,
+  .strip li a::before {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - 3rem) / 2)) 0;
   }
   .intro :global(.nut),
   form {
     width: var(--rong);
   }
   .intro :global(.nut:not(.chinh)) {
-    background: var(--surface);
+    background: var(--lua-the);
     color: var(--primary);
     margin-top: 0.6rem;
   }
@@ -122,8 +131,11 @@
     margin: 0;
     font-size: var(--chu-nho);
   }
+  .suggest a {
+    min-height: 3rem;
+  }
   .suggest a:hover {
-    background: var(--neutral);
+    background: var(--lua-nen);
   }
   /* Tấm lụa trải ngang chân tranh: ngày hôm nay bên trái, việc sắp tới bên phải. */
   .strip {
@@ -236,7 +248,7 @@
     font-size: var(--chu-nho);
   }
   & .flow {
-    background: var(--surface);
+    background: var(--lua-the);
     padding-inline: 2vw !important;
   }
   .line {
@@ -260,7 +272,7 @@
       radial-gradient(
         circle,
         var(--tertiary) 0.33rem,
-        var(--surface) 0.36rem 0.54rem,
+        var(--lua-the) 0.36rem 0.54rem,
         transparent 0.57rem
       ),
       linear-gradient(var(--tertiary), var(--tertiary)) center/100% 2px
@@ -291,7 +303,7 @@
   .faces > * {
     width: 5.4rem;
     height: 5.4rem;
-    border: 3px solid var(--surface);
+    border: 3px solid var(--lua-the);
     position: relative;
   }
   .faces > * + * {
@@ -553,7 +565,7 @@
 
 /* Cùng nền lụa với các trang khác. */
 .home {
-  background: color-mix(in srgb, var(--tertiary) 11%, var(--neutral));
+  background: var(--lua-nen);
 }
 .home h1 {
   color: var(--son);

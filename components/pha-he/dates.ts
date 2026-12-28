@@ -34,9 +34,8 @@ export function age(p: Person, today: Date | null) {
     d = deceased ? p.death_day : today!.getDate();
   const before =
     m &&
-    d &&
     p.birth_month &&
-    p.birth_day &&
-    (m < p.birth_month || (m === p.birth_month && d < p.birth_day));
+    (m < p.birth_month ||
+      (m === p.birth_month && d && p.birth_day && d < p.birth_day));
   return y - p.birth_year - Number(!!before);
 }

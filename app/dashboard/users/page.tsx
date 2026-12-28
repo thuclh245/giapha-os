@@ -1,5 +1,5 @@
 import { normalizeFamilyRelationships } from "@/utils/treeHelpers";
-import { giaPha } from "@/utils/gia-pha";
+import { docHet, giaPha } from "@/utils/gia-pha";
 import AdminUserList from "@/components/AdminUserList";
 import { AdminUserData } from "@/types";
 import { getProfile, getSupabase } from "@/utils/supabase/queries";
@@ -15,23 +15,21 @@ export default async function AdminUsersPage() {
 
   const supabase = await getSupabase();
 
-  // Fetch users via RPC
-  const { data: users, error } = await supabase.rpc("get_admin_users");
+  const typedUsers = await docHet<AdminUserData>((from, to) =>
+    supabase
+      .rpc("get_admin_users", {}, { count: "exact" })
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
 
-  if (error) {
-    console.error("Error fetching users:", error);
-  }
-
-  const typedUsers = (users as AdminUserData[]) || [];
-
-  const { persons, relationships: raw } = await giaPha(true);
+  const { persons, relationships: raw } = await giaPha();
   const relationships = normalizeFamilyRelationships(
     raw,
     new Map(persons.map((p) => [p.id, p])),
   );
   return (
     <AdminUserList
-      key={typedUsers.map((u) => u.id + (u.vai ?? "")).join(",")}
       people={persons}
       links={relationships}
       initialUsers={typedUsers}

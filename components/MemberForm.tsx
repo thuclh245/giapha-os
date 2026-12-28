@@ -1,17 +1,21 @@
 "use client";
 
 import { tinhTrang } from "@/utils/deceased";
-import { Gender, Person } from "@/types";
+import { Gender, Person, Relationship } from "@/types";
+import { conThuTiep, gioiTheoTen } from "@/utils/thu-bac";
+import PersonSelector from "./PersonSelector";
 import { createClient } from "@/utils/supabase/client";
+import { useXacNhan } from "./chung/HopThoai";
 import ChanDung from "./chung/ChanDung";
-import { Lunar, Solar } from "lunar-javascript";
+import { lunar } from "./pha-he/dates";
+import { solarFor } from "./lich/ngay";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
 const dateParts = [
   { key: "day", label: "Ngày", max: 31 },
   { key: "month", label: "Tháng", max: 12 },
-  { key: "year", label: "Năm", max: undefined },
+  { key: "year", label: "Năm", max: 9999 },
 ] as const;
 
 type DatePart = (typeof dateParts)[number]["key"];
@@ -35,10 +39,11 @@ function DateFields({
               {label}
             </label>
             <input
-              className="o-nhap px-2"
+              className="o-nhap px-2 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
               id={id + key}
               type="number"
-              min={max ? 1 : undefined}
+              min={1}
+              inputMode="numeric"
               max={max}
               value={values[key]}
               onChange={(e) => change(key, e.target.value)}
@@ -54,20 +59,34 @@ interface MemberFormProps {
   initialData?: Person;
   isEditing?: boolean;
   isAdmin?: boolean;
+  /** Khi thêm người mới: chọn người thân để tự nối và tự tính đời. */
+  giaPha?: { persons: Person[]; relationships: Relationship[] };
   /** Called with the saved person's ID after a successful save. Overrides default router.push. */
   onSuccess?: (personId: string) => void;
   /** Called when user clicks Cancel. Overrides default router.back(). */
   onCancel?: () => void;
+  onDirty?: () => void;
+  onBusy?: (busy: boolean) => void;
 }
 
 export default function MemberForm({
   initialData,
   isEditing = false,
   isAdmin = false,
+  giaPha,
   onSuccess,
   onCancel,
+  onDirty,
+  onBusy,
 }: MemberFormProps) {
   const router = useRouter();
+  const [ask, dialog] = useXacNhan();
+  const changed = useRef(false);
+  const saving = useRef(false);
+  function markChanged() {
+    changed.current = true;
+    onDirty?.();
+  }
   const supabase = createClient();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +139,65 @@ export default function MemberForm({
     initialData?.generation || "",
   );
 
+  // Nối người mới vào gia đình
+  const [vai, setVai] = useState<"con" | "vo-chong" | "sau">(
+    giaPha && !isEditing ? "con" : "sau",
+  );
+  const [thanId, setThanId] = useState<string | null>(null);
+  const [chaMeKia, setChaMeKia] = useState("");
+  const [daNoi, setDaNoi] = useState(false);
+  const than =
+    vai === "sau" ? undefined : giaPha?.persons.find((p) => p.id === thanId);
+  const nguoiCua = (id: string, spouse: boolean) => {
+    const ids = new Set(
+      giaPha?.relationships.flatMap((r) =>
+        spouse
+          ? r.type !== "marriage"
+            ? []
+            : r.person_a === id
+              ? [r.person_b]
+              : r.person_b === id
+                ? [r.person_a]
+                : []
+          : r.type !== "marriage" && r.person_a === id
+            ? [r.person_b]
+            : [],
+      ),
+    );
+    return giaPha?.persons.filter((p) => ids.has(p.id)) ?? [];
+  };
+  const banDoi = than && vai === "con" ? nguoiCua(than.id, true) : [];
+  const nextOrder = (parent: Person, other?: Person) =>
+    conThuTiep(nguoiCua(other?.gender === "male" ? other.id : parent.id, false));
+  const chonThan = (id: string | null, role = vai) => {
+    markChanged();
+    setError(null);
+    setThanId(id);
+    const p = giaPha?.persons.find((q) => q.id === id);
+    const spouses = p && role === "con" ? nguoiCua(p.id, true) : [];
+    setChaMeKia(spouses.length === 1 ? spouses[0].id : "");
+    setBirthOrder(
+      p && role === "con" ? nextOrder(p, spouses.length === 1 ? spouses[0] : undefined) : "",
+    );
+    if (p && role === "vo-chong" && p.gender !== "other")
+      setGender(p.gender === "male" ? "female" : "male");
+  };
+  const doiMoi = than
+    ? than.generation == null
+      ? null
+      : than.generation + (vai === "con" ? 1 : 0)
+    : generation === ""
+      ? null
+      : Number(generation);
+  const dauReMoi = than ? vai === "vo-chong" && !than.is_in_law : isInLaw;
+
   const savedId = useRef(isEditing ? initialData?.id : undefined);
+  const lastSaved = useRef<Partial<Person>>(initialData ?? {});
+  // Lần lưu trước lỗi thì không chắc máy chủ đang giữ gì, lần sau gửi đủ các ô.
+  // Mã đặt sẵn: mất phản hồi rồi bấm lại vẫn là một người.
+  const newId = useRef("");
+  // Ô đã gửi mà chưa rõ kết quả thì lần sau phải gửi lại.
+  const unsure = useRef(new Set<string>());
   const savedAvatar = useRef(initialData?.avatar_url ?? null);
   const [removeAvatar, setRemoveAvatar] = useState(false);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -139,6 +216,12 @@ export default function MemberForm({
     initialData?.current_residence ?? "",
   );
 
+  const savedPrivate = useRef({
+    phone_number: initialData?.phone_number?.trim() || null,
+    occupation: initialData?.occupation?.trim() || null,
+    current_residence: initialData?.current_residence?.trim() || null,
+  });
+
   const slugify = (str: string) => {
     return str
       .toLowerCase()
@@ -151,6 +234,13 @@ export default function MemberForm({
       .replace(/^-+|-+$/g, "");
   };
 
+  // Hai ngày đầy đủ khớp nhau thì khi xóa bớt một bên, bỏ cả kết quả đổi cũ.
+  const sameDate = () => {
+    const am = lunar(deathYear || null, deathMonth || null, deathDay || null);
+    return am && am.number === deathLunarYear && am.month === deathLunarMonth &&
+      am.day === deathLunarDay;
+  };
+  const editedDate = useRef(false);
   const handleSolarDeathChange = (
     field: "day" | "month" | "year",
     val: string,
@@ -171,16 +261,16 @@ export default function MemberForm({
       setDeathYear(num);
     }
 
-    if (d !== "" && m !== "" && y !== "" && y > 100) {
-      try {
-        const solar = Solar.fromYmd(y, m, d);
-        const lunar = solar.getLunar();
-        setDeathLunarDay(lunar.getDay());
-        setDeathLunarMonth(Math.abs(lunar.getMonth()));
-        setDeathLunarYear(lunar.getYear());
-      } catch {
-        // Ignore invalid dates
-      }
+    editedDate.current = true;
+    const am = d && m && y && y >= 1000 && y <= 9999 && lunar(y, m, d);
+    if (am) {
+      setDeathLunarDay(am.day);
+      setDeathLunarMonth(am.month);
+      setDeathLunarYear(am.number);
+    } else if (sameDate()) {
+      setDeathLunarDay("");
+      setDeathLunarMonth("");
+      setDeathLunarYear("");
     }
   };
 
@@ -204,22 +294,44 @@ export default function MemberForm({
       setDeathLunarYear(num);
     }
 
-    if (d !== "" && m !== "" && y !== "" && y > 100) {
-      try {
-        const lunar = Lunar.fromYmd(y, m, d);
-        const solar = lunar.getSolar();
-        setDeathDay(solar.getDay());
-        setDeathMonth(solar.getMonth());
-        setDeathYear(solar.getYear());
-      } catch {
-        // Ignore invalid dates
-      }
+    editedDate.current = true;
+    const solar = d && m && y && solarFor(d, m, y, false);
+    if (solar) {
+      const [year, month, day] = solar.split("-").map(Number);
+      setDeathDay(day);
+      setDeathMonth(month);
+      setDeathYear(year);
+    } else if (sameDate()) {
+      setDeathDay("");
+      setDeathMonth("");
+      setDeathYear("");
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || saving.current || dialog) return;
+    if (!fullName.trim()) {
+      setError("Hãy nhập họ và tên.");
+      return;
+    }
+    if (vai !== "sau" && !than) {
+      setError("Hãy chọn người thân, hoặc chọn Nối sau.");
+      return;
+    }
+    if (banDoi.length && !chaMeKia) {
+      setError("Hãy chọn cha hoặc mẹ còn lại.");
+      return;
+    }
+    if (
+      isDeceased && editedDate.current && deathLunarDay &&
+      (deathLunarDay > 30 ||
+        (deathLunarMonth && deathLunarYear && !sameDate() &&
+          !solarFor(deathLunarDay, deathLunarMonth, deathLunarYear, false)))
+    ) {
+      setError("Ngày mất âm lịch không hợp lệ.");
+      return;
+    }
     setLoading(true);
     setError(null);
 
@@ -247,65 +359,9 @@ export default function MemberForm({
       return;
     }
 
-    let finalDeathDay = deathDay;
-    let finalDeathMonth = deathMonth;
-    let finalDeathYear = deathYear;
-    let finalDeathLunarDay = deathLunarDay;
-    let finalDeathLunarMonth = deathLunarMonth;
-    let finalDeathLunarYear = deathLunarYear;
-
     if (
       isDeceased &&
-      deathLunarDay !== "" &&
-      deathLunarMonth !== "" &&
-      deathLunarYear !== "" &&
-      (deathDay === "" || deathMonth === "" || deathYear === "")
-    ) {
-      try {
-        const lunarDate = Lunar.fromYmd(
-          deathLunarYear,
-          deathLunarMonth,
-          deathLunarDay,
-        );
-        const solarDate = lunarDate.getSolar();
-        finalDeathDay = solarDate.getDay();
-        finalDeathMonth = solarDate.getMonth();
-        finalDeathYear = solarDate.getYear();
-      } catch {
-        setError("Ngày âm lịch không hợp lệ. Vui lòng kiểm tra lại.");
-        setLoading(false);
-        return;
-      }
-    } else if (
-      isDeceased &&
-      deathDay !== "" &&
-      deathMonth !== "" &&
-      deathYear !== "" &&
-      (deathLunarDay === "" || deathLunarMonth === "" || deathLunarYear === "")
-    ) {
-      // Sync from Solar back to Lunar
-      try {
-        const solarDate = Solar.fromYmd(deathYear, deathMonth, deathDay);
-        const lunarDate = solarDate.getLunar();
-        finalDeathLunarDay = lunarDate.getDay();
-        finalDeathLunarMonth = Math.abs(lunarDate.getMonth());
-        finalDeathLunarYear = lunarDate.getYear();
-      } catch {
-        // Safe fallback if conversion fails
-      }
-    } else if (!isDeceased) {
-      // Clear all
-      finalDeathDay = "";
-      finalDeathMonth = "";
-      finalDeathYear = "";
-      finalDeathLunarDay = "";
-      finalDeathLunarMonth = "";
-      finalDeathLunarYear = "";
-    }
-
-    if (
-      isDeceased &&
-      !isValidDate(finalDeathDay, finalDeathMonth, finalDeathYear)
+      !isValidDate(deathDay, deathMonth, deathYear)
     ) {
       setError("Ngày mất không hợp lệ. Vui lòng kiểm tra lại.");
       setLoading(false);
@@ -315,78 +371,120 @@ export default function MemberForm({
     if (
       isDeceased &&
       birthYear !== "" &&
-      finalDeathYear !== "" &&
-      finalDeathYear < birthYear
+      deathYear !== "" &&
+      (deathYear < birthYear ||
+        (deathYear === birthYear &&
+          birthMonth &&
+          deathMonth &&
+          (deathMonth < birthMonth ||
+            (deathMonth === birthMonth &&
+              birthDay &&
+              deathDay &&
+              deathDay < birthDay))))
     ) {
-      setError("Năm mất phải lớn hơn hoặc bằng năm sinh.");
+      setError("Ngày mất không thể trước ngày sinh.");
       setLoading(false);
       return;
     }
 
+    saving.current = true;
+    onBusy?.(true);
+    let failure = "Chưa lưu được hồ sơ. Hãy thử lại.";
     try {
       const previousAvatar = savedAvatar.current;
 
-      // Update person data helper to avoid duplication
-      const getPersonData = (url: string | null) => ({
-        full_name: fullName,
+      const personData = {
+        full_name: fullName.trim(),
         gender,
         birth_year: birthYear === "" ? null : Number(birthYear),
         birth_month: birthMonth === "" ? null : Number(birthMonth),
         birth_day: birthDay === "" ? null : Number(birthDay),
         death_year:
-          isDeceased && finalDeathYear !== "" ? Number(finalDeathYear) : null,
+          isDeceased && deathYear !== "" ? Number(deathYear) : null,
         death_month:
-          isDeceased && finalDeathMonth !== "" ? Number(finalDeathMonth) : null,
+          isDeceased && deathMonth !== "" ? Number(deathMonth) : null,
         death_day:
-          isDeceased && finalDeathDay !== "" ? Number(finalDeathDay) : null,
+          isDeceased && deathDay !== "" ? Number(deathDay) : null,
         death_lunar_year:
-          isDeceased && finalDeathLunarYear !== ""
-            ? Number(finalDeathLunarYear)
+          isDeceased && deathLunarYear !== ""
+            ? Number(deathLunarYear)
             : null,
         death_lunar_month:
-          isDeceased && finalDeathLunarMonth !== ""
-            ? Number(finalDeathLunarMonth)
+          isDeceased && deathLunarMonth !== ""
+            ? Number(deathLunarMonth)
             : null,
         death_lunar_day:
-          isDeceased && finalDeathLunarDay !== ""
-            ? Number(finalDeathLunarDay)
+          isDeceased && deathLunarDay !== ""
+            ? Number(deathLunarDay)
             : null,
         is_deceased: isDeceased,
-        is_in_law: isInLaw,
+        is_in_law: dauReMoi,
         birth_order: birthOrder === "" ? null : Number(birthOrder),
-        generation: generation === "" ? null : Number(generation),
+        generation: doiMoi,
         other_names: otherNames || null,
-        avatar_url: url,
         note: note || null,
-      });
+      };
 
       let currentPersonId = savedId.current;
 
       // For a new member, we must insert first to get the ID for the avatar filename
       if (!currentPersonId) {
+        newId.current ||= crypto.randomUUID();
         const { data: newPerson, error: createError } = await supabase
           .from("persons")
-          .insert(getPersonData(previousAvatar))
+          .upsert({ id: newId.current, ...personData })
           .select()
           .single();
         if (createError) throw createError;
         currentPersonId = newPerson.id;
         savedId.current = currentPersonId;
       } else {
-        // Update existing member info first
-        const { error: updateError } = await supabase
-          .from("persons")
-          .update(getPersonData(previousAvatar))
-          .eq("id", currentPersonId)
-          .select("id")
-          .single();
+        // Không ghi đè ô chưa sửa bằng dữ liệu cũ lúc mở hộp thoại.
+        // Ngày sinh, ngày mất đi theo cả nhóm để không ghép thành ngày sai.
+        const edited = (key: string) =>
+          unsure.current.has(key) ||
+          personData[key as keyof typeof personData] !==
+          (lastSaved.current[key as keyof Person] ?? null);
+        const group = (key: string) =>
+          key === "is_deceased" ? "death"
+            : key === "birth_order" ? null
+              : (/^(birth|death)_/.exec(key)?.[1] ?? null);
+        const keys = Object.keys(personData);
+        const groups = new Set(keys.filter(edited).map(group));
+        groups.delete(null);
+        const patch = Object.fromEntries(Object.entries(personData).filter(
+          ([key]) => edited(key) || groups.has(group(key)),
+        ));
+        const table = supabase.from("persons");
+        const query = Object.keys(patch).length
+          ? table.update(patch).select("id")
+          : table.select("id");
+        for (const key of Object.keys(patch)) unsure.current.add(key);
+        const { error: updateError } = await query.eq("id", currentPersonId).single();
         if (updateError) throw updateError;
+        unsure.current.clear();
+      }
+
+      lastSaved.current = personData;
+
+      if (than && !daNoi) {
+        failure = "Đã lưu hồ sơ, chưa nối được với người thân. Hãy bấm Lưu lại.";
+        const type = vai === "con" ? "biological_child" : "marriage";
+        const { error } = await supabase.from("relationships").upsert(
+          [than.id, ...(chaMeKia && chaMeKia !== "chua-ro" ? [chaMeKia] : [])].map(
+            (id) => ({ person_a: id, person_b: currentPersonId, type }),
+          ),
+          { onConflict: "person_a,person_b,type", ignoreDuplicates: true },
+        );
+        if (error) throw error;
+        setDaNoi(true);
       }
 
       // Upsert private data (only if admin and currentPersonId exists)
       if (isAdmin && currentPersonId) {
+        failure =
+          "Đã lưu hồ sơ, chưa lưu được thông tin riêng. Hãy bấm Lưu lại.";
         const normalizedData = {
-          person_id: currentPersonId,
           phone_number: phoneNumber?.trim() || null,
           occupation: occupation?.trim() || null,
           current_residence: currentResidence?.trim() || null,
@@ -397,23 +495,35 @@ export default function MemberForm({
           normalizedData.occupation ||
           normalizedData.current_residence;
 
-        if (hasData) {
-          const { error } = await supabase
-            .from("person_details_private")
-            .upsert(normalizedData);
-
+        const fields = Object.keys(normalizedData) as (keyof typeof normalizedData)[];
+        const dirty = fields.filter((key) =>
+          unsure.current.has(key) || savedPrivate.current[key] !== normalizedData[key]);
+        if (dirty.length) {
+          for (const key of dirty) unsure.current.add(key);
+          const table = supabase.from("person_details_private");
+          const query = hasData
+            ? table.upsert({
+                person_id: currentPersonId,
+                ...Object.fromEntries(dirty.map((key) => [key, normalizedData[key]])),
+              })
+            : table.delete().eq("person_id", currentPersonId);
+          // Xóa trắng cũng không được xóa ô vừa được nhập ở nơi khác.
+          if (!hasData) {
+            for (const key of fields) {
+              const old = savedPrivate.current[key];
+              if (old === null) query.is(key, null);
+              else query.eq(key, old);
+            }
+          }
+          const { error } = await query.select("person_id").single();
           if (error) throw error;
-        } else {
-          const { error } = await supabase
-            .from("person_details_private")
-            .delete()
-            .eq("person_id", currentPersonId);
-
-          if (error) throw error;
+          savedPrivate.current = normalizedData;
+          for (const key of dirty) unsure.current.delete(key);
         }
       }
       // Giữ đường dẫn cũ cho đến khi cả hồ sơ và thông tin riêng đã lưu.
       if (avatarFile || removeAvatar) {
+        failure = "Đã lưu hồ sơ, chưa cập nhật được ảnh. Hãy bấm Lưu lại.";
         const storage = supabase.storage.from("avatars");
         let nextUrl: string | null = null;
         if (avatarFile) {
@@ -485,8 +595,10 @@ export default function MemberForm({
       }
     } catch (err) {
       console.error("Error saving member:", err);
-      setError("Chưa lưu được hồ sơ. Hãy thử lại.");
+      setError(failure);
     } finally {
+      saving.current = false;
+      onBusy?.(false);
       setLoading(false);
     }
   };
@@ -502,29 +614,125 @@ export default function MemberForm({
   const portrait = {
     id: initialData?.id ?? "",
     gender,
-    generation: generation || null,
+    generation: doiMoi,
     is_deceased: isDeceased,
     avatar_url: avatarPreview,
   };
   return (
     <form
+      method="post"
       onSubmit={handleSubmit}
+      aria-busy={loading}
+      onChange={() => {
+        markChanged();
+      }}
       className="grid grid-cols-1 gap-6 wrap-anywhere [&_input]:scroll-my-32 [&_select]:scroll-my-32 [&_textarea]:scroll-my-32"
     >
-      <section>
+      {dialog}
+      {giaPha && !isEditing && (
+        <section inert={loading || daNoi}>
+          <h3 className="tieu-muc">Người thân trong họ</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="min-w-0">
+              <label className="nhan" htmlFor={prefix + "-vai"}>
+                Người mới là
+              </label>
+              <select
+                id={prefix + "-vai"}
+                className="o-nhap"
+                value={vai}
+                onChange={(e) => {
+                  const role = e.target.value as typeof vai;
+                  setVai(role);
+                  chonThan(role === "sau" ? null : thanId, role);
+                }}
+              >
+                <option value="con">Con của</option>
+                <option value="vo-chong">Vợ hoặc chồng của</option>
+                <option value="sau">Nối sau</option>
+              </select>
+            </div>
+            {vai !== "sau" && (
+              <div className="min-w-0 self-end" onKeyDown={(e) => {
+                if (e.key === "Enter" && e.target instanceof HTMLInputElement)
+                  e.preventDefault();
+              }}>
+                <PersonSelector
+                  persons={giaPha.persons}
+                  selectedId={thanId}
+                  onSelect={(id) => chonThan(id)}
+                  label=""
+                  className="w-full"
+                />
+              </div>
+            )}
+            {banDoi.length > 0 && (
+              <div className="min-w-0">
+                <label className="nhan" htmlFor={prefix + "-kia"}>
+                  {than?.gender === "male"
+                    ? "Mẹ"
+                    : than?.gender === "female"
+                      ? "Cha"
+                      : "Cha hoặc mẹ còn lại"}
+                </label>
+                <select
+                  id={prefix + "-kia"}
+                  className="o-nhap"
+                  value={chaMeKia}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    if (than && birthOrder === nextOrder(than, banDoi.find((p) => p.id === chaMeKia)))
+                      setBirthOrder(nextOrder(than, banDoi.find((p) => p.id === id)));
+                    setChaMeKia(id);
+                  }}
+                >
+                  <option value="">Chọn người</option>
+                  {banDoi.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name}
+                    </option>
+                  ))}
+                  <option value="chua-ro">Chưa rõ</option>
+                </select>
+              </div>
+            )}
+            {than && doiMoi != null && (
+              <p className="self-end min-h-12 flex items-center">
+                <span>
+                  Đời <b>{doiMoi}</b>
+                  {dauReMoi && (gender === "male" ? " · Con rể" : gender === "female" ? " · Con dâu" : " · Dâu rể")}
+                </span>
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+      <section inert={loading}>
         <h3 className="tieu-muc">Thông tin chung</h3>
         <p className="mb-4">Để trống nếu không rõ.</p>
         <div className="flex flex-wrap items-center gap-3 mb-4">
           <ChanDung person={portrait} className="[--co:5rem]" />
-          <label htmlFor={prefix + "-avatar"} className="chon-tep">
+          <label
+            htmlFor={prefix + "-avatar"}
+            className="chon-tep nut border-(--lua-vien)"
+          >
             <input
               id={prefix + "-avatar"}
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/gif,image/webp"
               disabled={loading}
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) {
+                  if (
+                    !/^image\/(png|jpeg|gif|webp)$/.test(file.type) ||
+                    file.size > 2 * 1024 * 1024
+                  ) {
+                    e.target.value = "";
+                    setError("Hãy chọn ảnh PNG, JPG, GIF hoặc WebP tối đa 2 MB.");
+                    return;
+                  }
+                  setError(null);
                   setRemoveAvatar(false);
                   setAvatarFile(file);
                   e.target.value = "";
@@ -540,6 +748,7 @@ export default function MemberForm({
               className="nut"
               disabled={loading}
               onClick={() => {
+                markChanged();
                 setRemoveAvatar(true);
                 setAvatarFile(null);
                 setAvatarPreview(null);
@@ -549,7 +758,7 @@ export default function MemberForm({
             </button>
           )}
           <span className="text-base">
-            {avatarFile?.name || "PNG, JPG, GIF · tối đa 2 MB"}
+            {avatarFile?.name || "PNG, JPG, GIF, WebP · tối đa 2 MB"}
           </span>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -563,7 +772,12 @@ export default function MemberForm({
               type="text"
               required
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              onChange={(e) => {
+                const guess = gioiTheoTen(e.target.value);
+                if (!isEditing && guess && !gioiTheoTen(fullName))
+                  setGender(guess);
+                setFullName(e.target.value);
+              }}
             />
           </div>
           <div className="min-w-0">
@@ -594,7 +808,7 @@ export default function MemberForm({
               <option value="other">Khác</option>
             </select>
           </div>
-          <label
+          {!than && (<label
             htmlFor={prefix + "-isInLaw"}
             className="flex min-h-12 items-center gap-3 self-end cursor-pointer"
           >
@@ -606,8 +820,8 @@ export default function MemberForm({
               onChange={(e) => setIsInLaw(e.target.checked)}
             />
             Con dâu hoặc con rể
-          </label>
-          <div className="min-w-0">
+          </label>)}
+          {!dauReMoi && <div className="min-w-0">
             <label className="nhan" htmlFor={prefix + "-birthOrder"}>
               Con thứ
             </label>
@@ -621,8 +835,8 @@ export default function MemberForm({
                 setBirthOrder(e.target.value ? Number(e.target.value) : "")
               }
             />
-          </div>
-          <div className="min-w-0">
+          </div>}
+          {!than && <div className="min-w-0">
             <label className="nhan" htmlFor={prefix + "-generation"}>
               Đời thứ
             </label>
@@ -636,10 +850,10 @@ export default function MemberForm({
                 setGeneration(e.target.value ? Number(e.target.value) : "")
               }
             />
-          </div>
+          </div>}
         </div>
       </section>
-      <section>
+      <section inert={loading}>
         <h3 className="tieu-muc">Ngày tháng</h3>
         <div className="grid gap-4 md:grid-cols-2">
           <DateFields
@@ -663,17 +877,7 @@ export default function MemberForm({
               className="o-tich"
               type="checkbox"
               checked={isDeceased}
-              onChange={(e) => {
-                setIsDeceased(e.target.checked);
-                if (!e.target.checked) {
-                  setDeathYear("");
-                  setDeathMonth("");
-                  setDeathDay("");
-                  setDeathLunarYear("");
-                  setDeathLunarMonth("");
-                  setDeathLunarDay("");
-                }
-              }}
+              onChange={(e) => setIsDeceased(e.target.checked)}
             />
             Đã mất
           </label>
@@ -697,7 +901,7 @@ export default function MemberForm({
           )}
         </div>
       </section>
-      <div className="min-w-0">
+      <div inert={loading} className="min-w-0">
         <label className="nhan" htmlFor={prefix + "-note"}>
           Ghi chú
         </label>
@@ -710,7 +914,7 @@ export default function MemberForm({
         />
       </div>
       {isAdmin && (
-        <section>
+        <section inert={loading}>
           <h3 className="tieu-muc">Thông tin riêng tư</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="min-w-0">
@@ -766,7 +970,18 @@ export default function MemberForm({
             className="nut"
             type="button"
             disabled={loading}
-            onClick={() => (onCancel ? onCancel() : router.back())}
+            onClick={async () => {
+              if (
+                !onCancel && changed.current &&
+                !(await ask({
+                  ten: "Bỏ các thay đổi chưa lưu?",
+                  nut: "Bỏ thay đổi",
+                }))
+              )
+                return;
+              if (onCancel) onCancel();
+              else router.back();
+            }}
           >
             Hủy
           </button>

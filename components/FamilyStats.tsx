@@ -1,19 +1,18 @@
 "use client";
 
 import { tinhTrang } from "@/utils/deceased";
-import { Person, Relationship } from "@/types";
+import { Person } from "@/types";
 import { lunar } from "./pha-he/dates";
 import { getZodiacSign } from "@/utils/dateHelpers";
 import { motion, useReducedMotion } from "framer-motion";
 import { Network, Moon, Star, Users } from "lucide-react";
-import Link from "next/link";
+import { useMemberListView } from "@/context/MemberListContext";
 import Portrait from "./chung/ChanDung";
 import { useState, useMemo } from "react";
 
 interface FamilyStatsProps {
   year: number;
   persons: Person[];
-  relationships: Relationship[];
 }
 
 // Generation breakdown row
@@ -35,16 +34,17 @@ function GenerationRow({
       <span className="text-base font-bold text-secondary w-20 shrink-0">
         Đời {gen}
       </span>
-      <div className="flex-1 h-2 bg-(--giay-lich) rounded-full overflow-hidden">
+      <div className="flex-1 h-2 bg-(--lua-nen) rounded-full overflow-hidden">
         <motion.div
-          initial={reduced ? false : { width: 0 }}
-          animate={{ width: `${pct}%` }}
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: 1 }}
+          style={{ width: `${pct}%`, transformOrigin: "left" }}
           transition={
             reduced
               ? { duration: 0 }
               : { duration: 0.6, delay, ease: "easeOut" }
           }
-          className="h-full bg-tertiary rounded-full"
+          className="h-full bg-(--son) rounded-full"
         />
       </div>
       <span className="text-base font-bold text-primary w-8 text-right shrink-0">
@@ -54,11 +54,8 @@ function GenerationRow({
   );
 }
 
-export default function FamilyStats({
-  year,
-  persons,
-  relationships,
-}: FamilyStatsProps) {
+export default function FamilyStats({ year, persons }: FamilyStatsProps) {
+  const { setMemberModalId } = useMemberListView();
   const [tab, setTab] = useState("Tổng quan");
   const stats = useMemo(() => {
     const total = persons.length;
@@ -77,20 +74,6 @@ export default function FamilyStats({
 
     const status = { song: 0, mat: 0, "chua-ro": 0 };
     for (const person of persons) status[tinhTrang(person, year)]++;
-
-    // First-born (con trưởng)
-    const firstBorn = persons.filter((p) => p.birth_order === 1).length;
-
-    // Married / unmarried (based on marriage relationships)
-    const marriedIds = new Set<string>();
-    relationships
-      .filter((r) => r.type === "marriage")
-      .forEach((r) => {
-        marriedIds.add(r.person_a);
-        marriedIds.add(r.person_b);
-      });
-    const married = persons.filter((p) => marriedIds.has(p.id)).length;
-    const unmarried = total - married;
 
     // Generation breakdown
     const genMap = new Map<number, Person[]>();
@@ -179,52 +162,49 @@ export default function FamilyStats({
       daughtersInLaw,
       sonsInLaw,
       status,
-      firstBorn,
-      married,
-      unmarried,
       generationBreakdown,
       zodiacBreakdown,
       chineseZodiacBreakdown,
     };
-  }, [persons, relationships, year]);
+  }, [persons, year]);
 
   const other = stats.total - stats.male - stats.female;
-  const cards = [
-    ["Người trong họ", stats.total],
+  const counts = [
     ["Còn sống", stats.status.song],
     ["Đã mất", stats.status.mat],
-    ["Nam", stats.male],
-    ["Nữ", stats.female],
+    ["Chưa rõ tình trạng", stats.status["chua-ro"]],
     ["Con dâu", stats.daughtersInLaw],
     ["Con rể", stats.sonsInLaw],
-    ["Có ghi vợ hoặc chồng", stats.married],
-    ["Chưa ghi vợ hoặc chồng", stats.unmarried],
-    ["Con trưởng", stats.firstBorn],
+  ] as const;
+  const genders = [
+    ["Nam", stats.male, "bg-(--son)"],
+    ["Nữ", stats.female, "bg-(--lua-vien)"],
+    ["Khác", other, "bg-(--secondary)"],
   ] as const;
 
   const reduced = useReducedMotion();
   return (
-    <div className="bg-[color-mix(in_srgb,var(--tertiary)_13%,var(--neutral))] flex flex-col gap-3 wrap-anywhere [&_svg]:stroke-[1.5] lg:h-[calc(100svh-var(--cao-dau))]">
-      <div className="flex flex-wrap justify-between items-center gap-3 px-[5%] py-4 lg:min-h-[20svh] bg-(--neutral)/40 bg-blend-screen bg-[url('/giao-dien/trang-chu/doi.webp')] bg-cover bg-position-[center_54%]">
+    <div className="bg-(--lua-nen) flex flex-col gap-3 wrap-anywhere [&_svg]:stroke-[1.5] lg:h-[calc(100svh-var(--cao-dau))]">
+      <div className="flex flex-wrap justify-between items-center gap-3 px-[5%] py-4 lg:min-h-[20svh] bg-(--lua-the)/40 bg-blend-screen bg-[url('/giao-dien/trang-chu/doi.webp')] bg-cover bg-position-[center_54%]">
         <h1 className="text-(length:--chu-2) text-(--son)">Thống kê gia phả</h1>
         <div
           role="group"
           aria-label="Mục thống kê"
-          className="flex flex-wrap rounded-2xl border border-[color-mix(in_srgb,var(--tertiary)_45%,var(--border))] bg-[color-mix(in_srgb,var(--tertiary)_4%,var(--surface))] p-1 text-base sm:text-lg font-medium"
+          className="flex flex-wrap rounded-2xl border border-(--lua-vien) bg-(--lua-the) p-1 text-base sm:text-lg font-medium"
         >
           {[
             "Tổng quan",
-            "Các đời",
+            ...(stats.generationBreakdown.length ? ["Các đời"] : []),
             ...(stats.zodiacBreakdown.length ||
             stats.chineseZodiacBreakdown.length
-              ? ["Khác"]
+              ? ["Ngày sinh"]
               : []),
           ].map((label) => (
             <button
               key={label}
               aria-pressed={tab === label}
               onClick={() => setTab(label)}
-              className="rounded-xl px-3 py-2 sm:px-5 hover:underline aria-pressed:bg-(--son) aria-pressed:text-(--surface)"
+              className="min-h-12 rounded-xl px-2 py-2 sm:px-5 hover:underline aria-pressed:bg-(--son) aria-pressed:text-(--lua-the)"
             >
               {label}
             </button>
@@ -235,51 +215,45 @@ export default function FamilyStats({
         key={tab}
         className="mx-auto w-[94%] min-h-0 flex-1 overflow-auto p-2"
       >
-        {!stats.total ? (
-          <p className="text-center py-8">Chưa có hồ sơ nào trong gia phả.</p>
-        ) : tab === "Tổng quan" ? (
+        {!stats.total ? null : tab === "Tổng quan" ? (
           <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr] lg:h-full">
-            <dl className="grid grid-cols-2 gap-x-4 rounded-3xl border border-[color-mix(in_srgb,var(--tertiary)_45%,var(--border))] bg-[color-mix(in_srgb,var(--tertiary)_4%,var(--surface))] px-4 py-2 sm:grid-cols-3 sm:px-6 lg:overflow-auto">
-              {cards
-                .filter(([, value]) => value > 0)
-                .map(([label, value], i) => (
-                  <motion.div
-                    key={label}
-                    initial={reduced ? false : { opacity: 0, y: 16 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={
-                      reduced
-                        ? { duration: 0 }
-                        : { duration: 0.4, delay: i * 0.06 }
-                    }
-                    className="flex flex-col-reverse justify-center border-b border-[color-mix(in_srgb,var(--tertiary)_45%,var(--border))] py-2 text-base first:text-(--son)"
-                  >
-                    <dt>{label}</dt>
-                    <dd className="text-3xl font-semibold">{value}</dd>
-                  </motion.div>
-                ))}
-              {stats.status["chua-ro"] > 0 && (
-                <div className="col-span-full py-2 text-base text-(--secondary)">
-                  <dt className="inline">
-                    Chưa ghi tình trạng còn sống hay đã mất của{" "}
-                  </dt>
-                  <dd className="inline">{stats.status["chua-ro"]} người.</dd>
-                </div>
-              )}
-            </dl>
+            <div className="the-lua flex flex-col justify-center-safe gap-4 lg:overflow-auto">
+              <p className="font-serif font-bold text-(--son) text-3xl lining-nums proportional-nums text-center">
+                <span className="block text-7xl sm:text-8xl mb-2">
+                  {stats.total}
+                </span>
+                con cháu
+              </p>
+              <dl>
+                {counts.map(
+                  ([label, value]) =>
+                    value > 0 && (
+                      <div
+                        key={label}
+                        className="flex items-baseline justify-between gap-3 border-t border-(--lua-vien) py-2"
+                      >
+                        <dt>{label}</dt>
+                        <dd className="font-serif text-2xl font-bold lining-nums proportional-nums">
+                          {value}
+                        </dd>
+                      </div>
+                    ),
+                )}
+              </dl>
+            </div>
 
             <div className="flex flex-col gap-3 min-h-0">
               {stats.generationBreakdown.length > 0 && (
                 <motion.div
-                  initial={reduced ? false : { opacity: 0, y: 16 }}
+                  initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={
                     reduced ? { duration: 0 } : { duration: 0.4, delay: 0.1 }
                   }
-                  className="bg-[color-mix(in_srgb,var(--tertiary)_4%,var(--surface))] border border-[color-mix(in_srgb,var(--tertiary)_45%,var(--border))] rounded-3xl px-5 py-3 lg:overflow-auto lg:flex-1"
+                  className="the-lua px-5 py-3 lg:overflow-auto lg:flex-1"
                 >
-                  <h2 className="text-(length:--chu-3) font-bold text-primary mb-2 flex items-center gap-2">
-                    <Network className="size-4 text-secondary" />
+                  <h2 className="tieu-muc mb-2 flex items-center gap-2">
+                    <Network className="size-5" />
                     Số người mỗi đời
                   </h2>
                   <div className="space-y-1">
@@ -293,89 +267,44 @@ export default function FamilyStats({
                       />
                     ))}
                   </div>
-                  <p className="text-base text-secondary mt-4 italic">
-                    Chỉ tính người đã ghi rõ đời.
-                  </p>
                 </motion.div>
               )}
 
               {/* Gender ratio visual */}
               <motion.div
-                initial={reduced ? false : { opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={
                   reduced ? { duration: 0 } : { duration: 0.4, delay: 0.1 }
                 }
-                className="bg-[color-mix(in_srgb,var(--tertiary)_4%,var(--surface))] border border-[color-mix(in_srgb,var(--tertiary)_45%,var(--border))] rounded-3xl px-5 py-3"
+                className="the-lua px-5 py-3"
               >
-                <h2 className="text-(length:--chu-3) font-bold text-primary mb-2 flex items-center gap-2">
-                  <Users className="size-4 text-secondary" />
+                <h2 className="tieu-muc mb-2 flex items-center gap-2">
+                  <Users className="size-5" />
                   Tỉ lệ giới tính
                 </h2>
-                <div className="flex h-5 rounded-full overflow-hidden gap-px">
-                  {stats.total > 0 && (
-                    <>
-                      <motion.div
-                        initial={reduced ? false : { flex: 0 }}
-                        animate={{ flex: stats.male }}
-                        transition={
-                          reduced
-                            ? { duration: 0 }
-                            : { duration: 0.7, delay: 0.1 }
-                        }
-                        className="bg-tertiary flex items-center justify-center"
-                        title={`Nam: ${stats.male}`}
-                      />
-                      <motion.div
-                        initial={reduced ? false : { flex: 0 }}
-                        animate={{ flex: stats.female }}
-                        transition={
-                          reduced
-                            ? { duration: 0 }
-                            : { duration: 0.7, delay: 0.1 }
-                        }
-                        className="bg-(--son) flex items-center justify-center"
-                        title={`Nữ: ${stats.female}`}
-                      />
-                      {other > 0 && (
-                        <motion.div
-                          initial={reduced ? false : { flex: 0 }}
-                          animate={{ flex: other }}
-                          transition={
-                            reduced
-                              ? { duration: 0 }
-                              : { duration: 0.7, delay: 0.1 }
-                          }
-                          className="bg-(--secondary)"
-                          title={`Khác: ${other}`}
+                <div className="flex h-5 rounded-full overflow-hidden">
+                  {genders.map(
+                    ([label, count, color]) =>
+                      count > 0 && (
+                        <div
+                          key={label}
+                          style={{ flex: count }}
+                          className={color}
                         />
-                      )}
-                    </>
+                      ),
                   )}
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-base">
-                  <span className="flex items-center gap-2 text-secondary">
-                    <span className="size-3 rounded-full bg-tertiary inline-block" />
-                    Nam — {stats.male} người (
-                    {stats.total > 0
-                      ? Math.round((stats.male / stats.total) * 100)
-                      : 0}
-                    %)
-                  </span>
-                  <span className="flex items-center gap-2 text-secondary">
-                    <span className="size-3 rounded-full bg-(--son) inline-block" />
-                    Nữ — {stats.female} người (
-                    {stats.total > 0
-                      ? Math.round((stats.female / stats.total) * 100)
-                      : 0}
-                    %)
-                  </span>
-                  {other > 0 && (
-                    <span className="flex items-center gap-2 text-secondary">
-                      <span className="size-3 rounded-full bg-(--secondary)" />
-                      Khác — {other} người (
-                      {Math.round((other / stats.total) * 100)}%)
-                    </span>
+                  {genders.map(
+                    ([label, count, color]) =>
+                      count > 0 && (
+                        <span key={label} className="flex items-center gap-2">
+                          <span className={`size-3 rounded-full ${color}`} />
+                          {label} {count} (
+                          {Math.round((count / stats.total) * 100)}%)
+                        </span>
+                      ),
                   )}
                 </div>
               </motion.div>
@@ -383,38 +312,31 @@ export default function FamilyStats({
           </div>
         ) : tab === "Các đời" ? (
           <section>
-            <h2 className="mb-3">Các đời nối tiếp</h2>
-            {!stats.generationBreakdown.length && (
-              <p>Chưa có hồ sơ ghi rõ đời.</p>
-            )}
             {stats.generationBreakdown.map(({ gen, count, faces, range }) => (
               <div
                 key={gen}
-                className="grid gap-4 border-t border-[color-mix(in_srgb,var(--tertiary)_45%,var(--border))] py-4 md:grid-cols-[12rem_1fr] items-center"
+                className="grid gap-4 border-t border-(--lua-vien) py-4 md:grid-cols-[12rem_1fr] items-center"
               >
                 <div>
-                  <h3>Đời {gen}</h3>
+                  <h3 className="text-(--son)">Đời {gen}</h3>
                   <p>{count} người</p>
                   <p className="text-base text-secondary">{range}</p>
                 </div>
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                   {faces.map((p) => (
-                    <Link
+                    <button
                       key={p.id}
-                      href={`/dashboard/members?view=hall&id=${p.id}&memberModalId=${p.id}`}
-                      className="flex flex-col items-center gap-2 text-center font-semibold text-base hover:underline motion-safe:transition-transform motion-safe:hover:-translate-y-1"
+                      onClick={() => setMemberModalId(p.id)}
+                      className="flex flex-col items-center gap-2 text-center font-serif font-bold text-(--son) underline underline-offset-4 motion-safe:transition-transform motion-safe:hover:-translate-y-1"
                     >
                       <Portrait person={p} />
-                      {p.full_name || "Người này"}
-                    </Link>
+                      {p.full_name}
+                    </button>
                   ))}
                 </div>
               </div>
             ))}
           </section>
-        ) : !stats.zodiacBreakdown.length &&
-          !stats.chineseZodiacBreakdown.length ? (
-          <p>Chưa đủ ngày sinh để thống kê.</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {/* Zodiac Breakdown */}
@@ -425,10 +347,10 @@ export default function FamilyStats({
                 transition={
                   reduced ? { duration: 0 } : { duration: 0.4, delay: 0.1 }
                 }
-                className="bg-[color-mix(in_srgb,var(--tertiary)_4%,var(--surface))] border border-[color-mix(in_srgb,var(--tertiary)_45%,var(--border))] rounded-3xl p-6"
+                className="the-lua p-6"
               >
-                <h2 className="text-(length:--chu-3) font-bold text-primary mb-2 flex items-center gap-2">
-                  <Star className="size-4 text-secondary" />
+                <h2 className="tieu-muc mb-2 flex items-center gap-2">
+                  <Star className="size-5" />
                   Cung hoàng đạo
                 </h2>
                 <div className="space-y-1">
@@ -440,10 +362,14 @@ export default function FamilyStats({
                         <span className="text-base font-bold text-secondary w-24 shrink-0">
                           {name}
                         </span>
-                        <div className="flex-1 h-2 bg-(--giay-lich) rounded-full overflow-hidden">
+                        <div className="flex-1 h-2 bg-(--lua-nen) rounded-full overflow-hidden">
                           <motion.div
-                            initial={reduced ? false : { width: 0 }}
-                            animate={{ width: `${pct}%` }}
+                            initial={reduced ? false : { scaleX: 0 }}
+                            animate={{ scaleX: 1 }}
+                            style={{
+                              width: `${pct}%`,
+                              transformOrigin: "left",
+                            }}
                             transition={
                               reduced
                                 ? { duration: 0 }
@@ -453,7 +379,7 @@ export default function FamilyStats({
                                     ease: "easeOut",
                                   }
                             }
-                            className="h-full bg-secondary rounded-full"
+                            className="h-full bg-(--son) rounded-full"
                           />
                         </div>
                         <span className="text-base font-bold text-primary w-8 text-right shrink-0">
@@ -463,7 +389,7 @@ export default function FamilyStats({
                     );
                   })}
                 </div>
-                <p className="text-base text-secondary mt-4 italic">
+                <p className="text-base text-secondary mt-4">
                   Tính theo ngày, tháng sinh dương lịch.
                 </p>
               </motion.div>
@@ -477,10 +403,10 @@ export default function FamilyStats({
                 transition={
                   reduced ? { duration: 0 } : { duration: 0.4, delay: 0.1 }
                 }
-                className="bg-[color-mix(in_srgb,var(--tertiary)_4%,var(--surface))] border border-[color-mix(in_srgb,var(--tertiary)_45%,var(--border))] rounded-3xl p-6"
+                className="the-lua p-6"
               >
-                <h2 className="text-(length:--chu-3) font-bold text-primary mb-2 flex items-center gap-2">
-                  <Moon className="size-4 text-secondary" />
+                <h2 className="tieu-muc mb-2 flex items-center gap-2">
+                  <Moon className="size-5" />
                   Con giáp
                 </h2>
                 <div className="space-y-1">
@@ -492,10 +418,14 @@ export default function FamilyStats({
                         <span className="text-base font-bold text-secondary w-24 shrink-0">
                           {name}
                         </span>
-                        <div className="flex-1 h-2 bg-(--giay-lich) rounded-full overflow-hidden">
+                        <div className="flex-1 h-2 bg-(--lua-nen) rounded-full overflow-hidden">
                           <motion.div
-                            initial={reduced ? false : { width: 0 }}
-                            animate={{ width: `${pct}%` }}
+                            initial={reduced ? false : { scaleX: 0 }}
+                            animate={{ scaleX: 1 }}
+                            style={{
+                              width: `${pct}%`,
+                              transformOrigin: "left",
+                            }}
                             transition={
                               reduced
                                 ? { duration: 0 }
@@ -505,7 +435,7 @@ export default function FamilyStats({
                                     ease: "easeOut",
                                   }
                             }
-                            className="h-full bg-secondary rounded-full"
+                            className="h-full bg-(--son) rounded-full"
                           />
                         </div>
                         <span className="text-base font-bold text-primary w-8 text-right shrink-0">
@@ -515,9 +445,8 @@ export default function FamilyStats({
                     );
                   })}
                 </div>
-                <p className="text-base text-secondary mt-4 italic">
-                  Nếu thiếu ngày hoặc tháng, con giáp được ước tính theo năm
-                  sinh.
+                <p className="text-base text-secondary mt-4">
+                  Thiếu ngày hoặc tháng thì tạm tính theo năm sinh.
                 </p>
               </motion.div>
             )}

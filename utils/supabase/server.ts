@@ -1,9 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { SupabaseClient } from "@supabase/supabase-js";
-import { cookies } from "next/headers";
+import type { cookies } from "next/headers";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY;
+
+// Phiên thiếu hoặc hết hạn vẫn được xem công khai. Lỗi kết nối cần thử lại.
+export function loiXacThucTamThoi(error: { status?: number; code?: string } | null) {
+  if (!error || error.code === "user_not_found") return false;
+  return ![400, 401, 403, 422].includes(error.status ?? 0);
+}
 
 export const createClient = (
   cookieStore: Awaited<ReturnType<typeof cookies>>,

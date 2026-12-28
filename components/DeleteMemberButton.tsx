@@ -24,7 +24,7 @@ export default function DeleteMemberButton({
     if (
       !(await hoi({
         ten: `Xóa hồ sơ của ${memberName}?`,
-        noi: "Không thể hoàn tác.",
+        noi: "Quan hệ với cha mẹ, vợ chồng cũng được gỡ. Không thể hoàn tác.",
         nut: "Xóa",
       }))
     )
@@ -34,11 +34,7 @@ export default function DeleteMemberButton({
     try {
       const result = await deleteMemberProfile(memberId);
       if (result?.error) {
-        setError(
-          result.error.includes("Admin")
-            ? "Bạn không có quyền xóa hồ sơ."
-            : result.error,
-        );
+        setError(result.error);
         setIsDeleting(false);
         return;
       }
@@ -62,7 +58,7 @@ export default function DeleteMemberButton({
         disabled={isDeleting}
         className="nut text-(--son)"
       >
-        {isDeleting ? "Đang xoá..." : "Xoá hồ sơ"}
+        {isDeleting ? "Đang xóa…" : "Xóa hồ sơ"}
       </button>
 
       {error && (

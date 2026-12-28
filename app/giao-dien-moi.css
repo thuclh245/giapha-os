@@ -44,6 +44,45 @@ html:has(.khung-gia-pha header.dau) {
   line-height: 1.6;
   font-variant-numeric: lining-nums tabular-nums;
 }
+/* Thanh cuộn: một vạch vàng nâu mảnh, không nền trắng, không nút mũi tên. */
+html:has(.khung-gia-pha)::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+.khung-gia-pha ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+html:has(.khung-gia-pha)::-webkit-scrollbar-track {
+  background: var(--lua-nen);
+}
+.khung-gia-pha ::-webkit-scrollbar-track,
+.khung-gia-pha ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+html:has(.khung-gia-pha)::-webkit-scrollbar-button,
+.khung-gia-pha ::-webkit-scrollbar-button {
+  display: none;
+}
+html:has(.khung-gia-pha)::-webkit-scrollbar-thumb,
+.khung-gia-pha ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--tertiary) 70%, var(--primary))
+    padding-box;
+  border: 2px solid transparent;
+  border-radius: 999px;
+}
+html:has(.khung-gia-pha)::-webkit-scrollbar-thumb:hover,
+.khung-gia-pha ::-webkit-scrollbar-thumb:hover {
+  background-color: var(--son);
+}
+@supports not selector(::-webkit-scrollbar) {
+  html:has(.khung-gia-pha),
+  .khung-gia-pha * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--tertiary) 70%, var(--primary))
+      transparent;
+  }
+}
 .khung-gia-pha::before {
   content: "";
   position: absolute;
@@ -79,7 +118,6 @@ html:has(.khung-gia-pha header.dau) {
     }
     h3 {
       font-size: var(--chu-3);
-      font-weight: 600;
       letter-spacing: 0;
     }
   }
@@ -210,7 +248,7 @@ html:has(.khung-gia-pha header.dau) {
   }
   .dau .hieu {
     font-size: 1.75rem;
-    white-space: nowrap;
+    min-height: 3rem;
     color: var(--son);
   }
   .dau .muc {
@@ -306,12 +344,6 @@ html:has(.khung-gia-pha header.dau) {
   }
   .tai-khoan .bang a:hover {
     background: var(--lua-nen);
-  }
-  footer.cuoi {
-    padding: 2.5rem var(--le);
-    text-align: center;
-    color: var(--secondary);
-    font-size: 1rem;
   }
 
   .dau .hieu {
@@ -467,7 +499,7 @@ html:has(.khung-gia-pha header.dau) {
     min-height: clamp(6.5rem, 17svh, 13rem);
     padding: 1rem 5%;
     border-bottom: 1px solid var(--lua-vien);
-    background: color-mix(in srgb, var(--neutral) 40%, transparent)
+    background: color-mix(in srgb, var(--lua-nen) 40%, transparent)
       url("/giao-dien/trang-chu/doi.webp") center 54% / cover;
     background-blend-mode: screen;
   }
@@ -508,6 +540,12 @@ html:has(.khung-gia-pha header.dau) {
     flex-wrap: wrap;
     gap: 0.75rem;
   }
+  @media (max-width: 860px) {
+    .dai-tranh .ben-phai {
+      flex-basis: 100%;
+      margin-left: 0;
+    }
+  }
   .dai-tranh .nut:not(.chinh) {
     background: var(--lua-the);
     border-color: var(--lua-vien);
@@ -546,7 +584,7 @@ html:has(.khung-gia-pha header.dau) {
     padding: 0.6rem 0.9rem;
     border: 1px solid var(--lua-vien);
     border-radius: 14px;
-    background: var(--surface);
+    background: var(--lua-the);
     color: var(--primary);
     font: inherit;
   }
@@ -572,7 +610,7 @@ html:has(.khung-gia-pha header.dau) {
   .bang-lua th {
     padding: 0.8rem 1rem;
     background: var(--son);
-    color: var(--surface);
+    color: var(--lua-the);
     font-weight: 600;
   }
   .bang-lua td {
@@ -603,7 +641,7 @@ dialog.hop-thoai {
   overscroll-behavior: contain;
 }
 dialog.hop-thoai::backdrop {
-  background: color-mix(in srgb, var(--primary) 60%, transparent);
+  background: color-mix(in srgb, #6b3a1c 32%, transparent);
 }
 dialog.hop-thoai > .dau-hop {
   position: sticky;
@@ -618,6 +656,7 @@ dialog.hop-thoai > .dau-hop {
 }
 dialog.hop-thoai > .dau-hop h2 {
   margin-right: auto;
+  overflow-wrap: anywhere;
   color: var(--son);
   font-size: 1.6rem;
 }
@@ -639,7 +678,7 @@ dialog.hop-thoai .hang-nut {
   flex: none;
   border: 1px solid var(--lua-vien);
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--lua-the);
   color: var(--secondary);
 }
 .thong-bao {
@@ -656,6 +695,11 @@ dialog.hop-thoai .hang-nut {
 }
 .khung-gia-pha .thong-bao {
   min-height: calc(100svh - var(--cao-dau));
+  @media (max-width: 860px) {
+    min-height: calc(
+      100svh - var(--cao-dau) - 4.4rem - env(safe-area-inset-bottom)
+    );
+  }
 }
 .thong-bao h1 {
   color: var(--son);
@@ -679,6 +723,7 @@ dialog.hop-thoai .hang-nut {
     justify-content: space-between;
   }
   .muc-quan-ly a {
+    white-space: normal;
     padding: 0 0.5rem;
   }
 }

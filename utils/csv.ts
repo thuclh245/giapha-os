@@ -21,14 +21,17 @@ interface CustomEventRow {
   created_by: string | null;
 }
 
+// Thêm dấu ' trước ô giống công thức để Excel không chạy, đọc lại thì bỏ đi.
+const taoCsv = (rows: object[]) => Papa.unparse(rows, { escapeFormulae: true });
+
 export async function exportToCsvZip(data: {
   persons: Partial<Person>[];
   relationships: Partial<Relationship>[];
   person_details_private?: PersonDetailsPrivateRow[];
   custom_events?: CustomEventRow[];
 }): Promise<Blob> {
-  const personsCsv = UTF8_BOM + Papa.unparse(data.persons);
-  const relationshipsCsv = UTF8_BOM + Papa.unparse(data.relationships);
+  const personsCsv = UTF8_BOM + taoCsv(data.persons);
+  const relationshipsCsv = UTF8_BOM + taoCsv(data.relationships);
 
   const zip = new JSZip();
   zip.file("persons.csv", personsCsv);
@@ -37,12 +40,12 @@ export async function exportToCsvZip(data: {
   if (data.person_details_private && data.person_details_private.length > 0) {
     zip.file(
       "person_details_private.csv",
-      UTF8_BOM + Papa.unparse(data.person_details_private),
+      UTF8_BOM + taoCsv(data.person_details_private),
     );
   }
 
   if (data.custom_events && data.custom_events.length > 0) {
-    zip.file("custom_events.csv", UTF8_BOM + Papa.unparse(data.custom_events));
+    zip.file("custom_events.csv", UTF8_BOM + taoCsv(data.custom_events));
   }
 
   const zipBlob = await zip.generateAsync({ type: "blob" });
@@ -56,7 +59,7 @@ export async function parseCsvZip(zipBlob: Blob): Promise<{
   custom_events?: CustomEventRow[];
 }> {
   const zip = new JSZip();
-  const loadedZip = await zip.loadAsync(zipBlob);
+  const loadedZip = await zip.loadAsync(zipBlob, { checkCRC32: true });
 
   const personsFile = loadedZip.file("persons.csv");
   const relationshipsFile = loadedZip.file("relationships.csv");
@@ -77,27 +80,18 @@ export async function parseCsvZip(zipBlob: Blob): Promise<{
     ? relationshipsCsvRaw.slice(1)
     : relationshipsCsvRaw;
 
-  const personsParsed = Papa.parse<Partial<Person>>(personsCsvStr, {
-    header: true,
-    skipEmptyLines: true,
-    dynamicTyping: true, // Tự động convert số và boolean
-  });
-
-  const relationshipsParsed = Papa.parse<Partial<Relationship>>(
-    relationshipsCsvStr,
-    {
+  function parse<T>(text: string): T[] {
+    if (!text.trim()) return []; // Tệp quan hệ trống khi chưa có quan hệ.
+    const parsed = Papa.parse<T>(text, {
       header: true,
       skipEmptyLines: true,
-      dynamicTyping: true,
-    },
-  );
-
-  if (personsParsed.errors.length > 0) {
-    console.error("Lỗi parse persons.csv:", personsParsed.errors);
-  }
-
-  if (relationshipsParsed.errors.length > 0) {
-    console.error("Lỗi parse relationships.csv:", relationshipsParsed.errors);
+      transform: (value) => value === "" ? null : value.replace(/^'(?=[=+\-@\t\r])/, ""),
+      // Giữ nguyên số điện thoại, mã và các trường văn bản có số 0 ở đầu.
+      dynamicTyping: (field) =>
+        /^(birth_(day|month|year|order)|death_(lunar_)?(day|month|year)|generation|is_deceased|is_in_law)$/.test(String(field)),
+    });
+    if (parsed.errors.length) throw new Error("Tệp CSV không hợp lệ.");
+    return parsed.data;
   }
 
   const result: {
@@ -106,8 +100,8 @@ export async function parseCsvZip(zipBlob: Blob): Promise<{
     person_details_private?: PersonDetailsPrivateRow[];
     custom_events?: CustomEventRow[];
   } = {
-    persons: personsParsed.data,
-    relationships: relationshipsParsed.data,
+    persons: parse<Partial<Person>>(personsCsvStr),
+    relationships: parse<Partial<Relationship>>(relationshipsCsvStr),
   };
 
   // Parse person_details_private.csv (optional, backward compat)
@@ -115,18 +109,7 @@ export async function parseCsvZip(zipBlob: Blob): Promise<{
   if (privateFile) {
     const raw = await privateFile.async("text");
     const privateCsvStr = raw.startsWith(UTF8_BOM) ? raw.slice(1) : raw;
-    const privateParsed = Papa.parse<PersonDetailsPrivateRow>(privateCsvStr, {
-      header: true,
-      skipEmptyLines: true,
-      dynamicTyping: true,
-    });
-    if (privateParsed.errors.length > 0) {
-      console.error(
-        "Lỗi parse person_details_private.csv:",
-        privateParsed.errors,
-      );
-    }
-    result.person_details_private = privateParsed.data;
+    result.person_details_private = parse<PersonDetailsPrivateRow>(privateCsvStr);
   }
 
   // Parse custom_events.csv (optional, backward compat)
@@ -134,15 +117,7 @@ export async function parseCsvZip(zipBlob: Blob): Promise<{
   if (eventsFile) {
     const raw = await eventsFile.async("text");
     const eventsCsvStr = raw.startsWith(UTF8_BOM) ? raw.slice(1) : raw;
-    const eventsParsed = Papa.parse<CustomEventRow>(eventsCsvStr, {
-      header: true,
-      skipEmptyLines: true,
-      dynamicTyping: true,
-    });
-    if (eventsParsed.errors.length > 0) {
-      console.error("Lỗi parse custom_events.csv:", eventsParsed.errors);
-    }
-    result.custom_events = eventsParsed.data;
+    result.custom_events = parse<CustomEventRow>(eventsCsvStr);
   }
 
   return result;

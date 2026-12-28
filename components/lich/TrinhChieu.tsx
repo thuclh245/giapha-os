@@ -62,17 +62,28 @@ export default function TrinhChieu({
     return () => clearTimeout(id);
   }, [screen, fading]);
   // Hỏi máy chủ trước: làm mới lúc mất mạng sẽ khiến Next tải lại cả trang và trắng màn.
+  const probe = useRef<AbortController | null>(null);
   const refresh = useCallback(async () => {
+    if (probe.current || !navigator.onLine) return;
+    const controller = new AbortController();
+    probe.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 20000);
     try {
       const res = await fetch(window.location.href, {
         method: "HEAD",
         cache: "no-store",
         redirect: "manual",
-        signal: AbortSignal.timeout(20000),
+        signal: controller.signal,
       });
-      if (res.ok) router.refresh();
+      // Tài khoản bị khóa hoặc hết phiên thì máy chủ chuyển trang: thôi chiếu.
+      if (res.type === "opaqueredirect") return window.location.reload();
+      if (res.ok && !controller.signal.aborted && navigator.onLine)
+        router.refresh();
     } catch {
       /* Mất mạng: giữ màn đang chiếu, lần sau thử lại. */
+    } finally {
+      clearTimeout(timeout);
+      if (probe.current === controller) probe.current = null;
     }
   }, [router]);
   useEffect(() => {
@@ -90,7 +101,7 @@ export default function TrinhChieu({
       pending = true;
       try {
         const token = await navigator.wakeLock.request("screen");
-        if (disposed) await token.release();
+        if (disposed || document.hidden) await token.release();
         else lock = token;
       } catch {
         /* Trình duyệt có thể từ chối khi chạy bằng pin. */
@@ -102,7 +113,7 @@ export default function TrinhChieu({
     let full = !!document.fullscreenElement;
     const sync = () => {
       const now = !!document.fullscreenElement;
-      if (full && !now) router.push("/dashboard");
+      if (full && !now) router.replace("/dashboard");
       full = now;
     };
     wake();
@@ -113,7 +124,9 @@ export default function TrinhChieu({
     window.addEventListener("online", refresh);
     return () => {
       disposed = true;
-      void lock?.release();
+      probe.current?.abort();
+      probe.current = null;
+      void lock?.release().catch(() => {});
       clearInterval(check);
       clearInterval(reload);
       document.removeEventListener("visibilitychange", wake);
@@ -144,7 +157,7 @@ export default function TrinhChieu({
   }, []);
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.repeat) return;
+      if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
         e.preventDefault();
         advance();
@@ -154,8 +167,9 @@ export default function TrinhChieu({
         pause((v) => !v);
       }
       if (e.key === "Escape") {
-        if (document.fullscreenElement) void document.exitFullscreen();
-        else router.push("/dashboard");
+        if (document.fullscreenElement)
+          void document.exitFullscreen().catch(() => {});
+        else router.replace("/dashboard");
       }
     }
     window.addEventListener("keydown", key);
@@ -215,7 +229,13 @@ export default function TrinhChieu({
     };
   }, [screen, advance, special, paused]);
   const slides = {
-    calendar: <LichTV data={data} today={today} />,
+    calendar: (
+      <LichTV
+        data={data}
+        today={today}
+        paused={paused || screen !== "calendar"}
+      />
+    ),
     tree: tree ? (
       <MemberListProvider initialView="hall">
         <div className={css.page} data-dimming={dimming && !paused}>

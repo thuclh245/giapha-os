@@ -33,8 +33,6 @@
 .cuon {
   flex: 1;
   overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--lua-vien) transparent;
   padding: 6px 24px 40px;
   text-align: center;
   color: color-mix(in srgb, var(--tertiary) 35%, var(--primary));
@@ -103,10 +101,11 @@
 .nguoi b {
   font: 700 18.5px/1.15 var(--serif);
   margin-top: 9px;
-  /* Tên hai dòng lấn lên khoảng trống dưới hình tròn, để thẻ nào cũng cao bằng nhau. */
+  /* Chừa chỗ cho tên dài xuống dòng dưới ảnh. */
   display: grid;
   align-content: end;
-  height: 1.3em;
+  min-height: 1.3em;
+  max-width: 100%;
   text-wrap: balance;
 }
 .nguoi[data-nu="true"] b {

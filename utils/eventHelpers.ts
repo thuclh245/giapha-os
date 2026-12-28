@@ -1,4 +1,5 @@
 import { Lunar, Solar } from "lunar-javascript";
+import { homNayVN } from "./lich-viet/viec-ho";
 
 export type EventType = "birthday" | "death_anniversary" | "custom_event";
 
@@ -92,8 +93,7 @@ export function computeEvents(
   }[],
   customEvents: CustomEventRecord[] = []
 ): FamilyEvent[] {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = homNayVN();
   const events: FamilyEvent[] = [];
 
   for (const p of persons) {
@@ -151,7 +151,8 @@ export function computeEvents(
           lDay = p.death_lunar_day;
         } else {
           // Fallback: Convert the solar death date to a lunar date
-          const deathYear = p.death_year ?? new Date().getFullYear();
+          const deathYear = p.death_year;
+          if (!deathYear) continue;
           const solar = Solar.fromYmd(deathYear, p.death_month as number, p.death_day as number);
           const lunar = solar.getLunar();
           lMonth = Math.abs(lunar.getMonth()); // abs to handle leap month

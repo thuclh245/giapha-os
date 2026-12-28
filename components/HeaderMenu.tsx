@@ -19,15 +19,27 @@ export default function HeaderMenu({ count }: { count: number }) {
         menu.querySelector("summary")?.focus();
       }
     }
+    function back() {
+      menu.open = false;
+    }
+    window.addEventListener("popstate", back);
     document.addEventListener("click", close);
     document.addEventListener("keydown", escape);
     return () => {
+      window.removeEventListener("popstate", back);
       document.removeEventListener("click", close);
       document.removeEventListener("keydown", escape);
     };
   }, []);
   return (
-    <details className="tai-khoan" ref={ref}>
+    <details
+      className="tai-khoan"
+      ref={ref}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget))
+          e.currentTarget.open = false;
+      }}
+    >
       <summary aria-label="Tài khoản" title={user?.email}>
         <span className="chu-dau">
           {Array.from(user?.email || "?")[0].toUpperCase()}
@@ -36,7 +48,7 @@ export default function HeaderMenu({ count }: { count: number }) {
       </summary>
       <div className="bang">
         {!profile?.is_active ? (
-          <span>Đang chờ duyệt</span>
+          <span>{profile ? "Đang chờ duyệt" : "Không tải được hồ sơ"}</span>
         ) : (
           profile.person_id && (
             <Link

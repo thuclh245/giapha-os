@@ -3,7 +3,7 @@
 import PersonCard from "@/components/PersonCard";
 import { Person, Relationship } from "@/types";
 
-import { plain, layout } from "./pha-he/layout";
+import { plain, layout, parentIds } from "./pha-he/layout";
 import BoLoc from "./pha-he/BoLoc";
 import { loai, ten, type Loai } from "./pha-he/loc";
 
@@ -22,6 +22,7 @@ import { useSearchParams } from "next/navigation";
 import s from "./danh-sach/ds.module.css";
 
 const batch = 48;
+const emptyRelationships: Relationship[] = [];
 
 function MoreRows({ more }: { more: () => void }) {
   const button = useRef<HTMLButtonElement>(null);
@@ -45,26 +46,20 @@ function MoreRows({ more }: { more: () => void }) {
 
 export default function MemberList({
   initialPersons: source,
-  relationships = [],
+  relationships = emptyRelationships,
 }: {
   initialPersons: Person[];
   relationships?: Relationship[];
   canEdit?: boolean;
 }) {
   const params = useSearchParams();
+  const max = useMemo(
+    () => Math.max(1, ...source.map((p) => p.generation ?? 0)),
+    [source],
+  );
   const requested = params.get("doi");
-  const generation =
-    requested && /^[0-7]$/.test(requested) ? Number(requested) : 1;
-  const branch = params.get("chi") || "0";
   const [searchTerm, setSearchTerm] = useState("");
   const term = useDeferredValue(plain(searchTerm));
-  function choose(key: "chi" | "doi", value: string) {
-    const url = new URL(location.href);
-    url.searchParams.set("doi", String(generation));
-    url.searchParams.set(key, value);
-    history.pushState(null, "", url);
-    setSearchTerm("");
-  }
   const initialPersons = useMemo(() => {
     const ids = new Set(source.map((p) => p.id));
     const { nodes } = layout(
@@ -72,6 +67,7 @@ export default function MemberList({
       relationships.filter((r) => ids.has(r.person_a) && ids.has(r.person_b)),
       null,
     );
+    const recorded = parentIds(relationships);
     const seen = new Set<string>();
     function row(
       person: Person,
@@ -88,11 +84,13 @@ export default function MemberList({
         name: plain(person.full_name + " " + (person.other_names ?? "")),
       };
     }
-    const rows = nodes.flatMap((g) =>
-      g.people.map((p) =>
-        row(p, g.people[0], g.parent?.people ?? [], g.branch || null),
-      ),
-    );
+    const rows = nodes.flatMap((g) => {
+      const home = g.people[0];
+      const parents = g.parent?.people.filter((p) =>
+        recorded.get(home.id)?.has(p.id),
+      ) ?? [];
+      return g.people.map((p) => row(p, home, parents, g.branch || null));
+    });
     for (const p of source) if (!seen.has(p.id)) rows.push(row(p, p, [], null));
     return rows;
   }, [source, relationships]);
@@ -103,16 +101,44 @@ export default function MemberList({
         .sort((a, b) => a - b),
     [initialPersons],
   );
-  const max = Math.max(1, ...source.map((p) => p.generation ?? 0));
+  const target = useMemo(() => {
+    const id = params.get("id");
+    const root = params.get("rootId");
+    if (!id && !root) return;
+    return (
+      initialPersons.find((r) => r.person.id === id) ??
+      initialPersons.find((r) => r.person.id === root)
+    );
+  }, [params, initialPersons]);
+  const id = target?.person.id ?? null;
+  const generation = target
+    ? Number(target.person.generation ?? 0)
+    : requested && /^\d+$/.test(requested) && Number(requested) <= max
+      ? Number(requested)
+      : 1;
+  const requestedBranch = branches.find((n) => String(n) === params.get("chi"));
+  const branch =
+    requestedBranch && target ? (target.branch ?? undefined) : requestedBranch;
   const types = useMemo(() => {
     const co = new Set(source.map(loai));
     return (Object.keys(ten) as Loai[]).filter((t) => co.has(t));
   }, [source]);
   const hien = params.get("hien");
   const selected = useMemo(
-    () => new Set(types.filter((t) => hien?.split(",").includes(t))),
+    () => {
+      const active = types.filter((t) => hien?.split(",").includes(t));
+      return new Set(active.length === types.length ? [] : active);
+    },
     [types, hien],
   );
+  function choose(key: "chi" | "doi", value: string) {
+    const url = new URL(location.href);
+    for (const name of ["id", "rootId", "mo"]) url.searchParams.delete(name);
+    url.searchParams.set("doi", String(generation));
+    url.searchParams.set(key, value);
+    history.pushState(null, "", url);
+    setSearchTerm("");
+  }
   // Tìm tên thì tìm trong cả họ, không bị bộ lọc che mất người.
   const rows = useMemo(
     () =>
@@ -121,9 +147,9 @@ export default function MemberList({
           if (term) return name.includes(term);
           const type = loai(person);
           return (
-            (branch === "0" || String(chi) === branch) &&
+            (!branch || chi === branch) &&
             (!generation || person.generation === generation) &&
-            (!selected.size || !type || selected.has(type))
+            (!selected.size || !type || selected.has(type) || person.id === id)
           );
         })
         .sort(
@@ -131,19 +157,20 @@ export default function MemberList({
             (a.person.generation ?? Infinity) -
             (b.person.generation ?? Infinity),
         ),
-    [initialPersons, term, generation, branch, selected],
+    [initialPersons, term, generation, branch, selected, id],
   );
   return (
     <>
       <div className={s.thanh}>
         <BoLoc
           mot
-          branch={Number(branch) || undefined}
+          branch={branch}
           branches={branches}
           depth={generation}
           max={max}
           types={types}
           selected={selected}
+          onTypeChange={() => setSearchTerm("")}
           navigate={(n) => choose("chi", String(n))}
           level={(n) => choose("doi", String(n))}
         />
@@ -160,7 +187,8 @@ export default function MemberList({
         </p>
       </div>
       <Results
-        key={JSON.stringify([term, branch, generation, hien])}
+        key={JSON.stringify([term, branch, generation, hien, id])}
+        target={term ? null : id}
         rows={rows}
         search={!!term}
       />
@@ -187,11 +215,17 @@ function group(rows: Row[], key: (r: Row) => string) {
 const Results = memo(function Results({
   rows,
   search,
+  target,
 }: {
+  target: string | null;
   rows: Row[];
   search: boolean;
 }) {
-  const [limit, setLimit] = useState(batch);
+  const [limit, setLimit] = useState(() =>
+    target
+      ? Math.max(batch, rows.findIndex((r) => r.person.id === target) + 1)
+      : batch,
+  );
   const visible = rows.slice(0, limit);
   function card(family: Row[]) {
     const first = family[0].person;
@@ -203,10 +237,9 @@ const Results = memo(function Results({
         data-le={family.length === 1}
       >
         {family.map(({ person: p, home, branch }) => {
-          const chi = branch ? "Chi " + branch : "Chưa gán chi";
-          const doi = p.generation ? "Đời " + p.generation : "Chưa gán đời";
+          const chi = branch ? "Chi " + branch : "";
           const info = search
-            ? doi + " · " + chi
+            ? chi
             : p !== home
               ? ""
               : p.generation === 1
@@ -216,26 +249,35 @@ const Results = memo(function Results({
                   : p.birth_order
                     ? "Con thứ " + p.birth_order
                     : "";
-          return <PersonCard key={p.id} person={p} info={info} />;
+          return (
+            <PersonCard key={p.id} person={p} info={info} selected={p.id === target} />
+          );
         })}
       </div>
     );
   }
+  const parentKey = (r: Row) => JSON.stringify(r.parents.map((p) => p.id));
   return (
     <div className={s.cuon}>
       {group(visible, (r) => String(r.person.generation)).map((level) => {
         const doi = level[0].person.generation;
         return (
           <section key={String(doi)}>
-            <h2>{doi ? "Đời " + doi : "Chưa gán đời"}</h2>
+            {!!doi && <h2>Đời {doi}</h2>}
             <div className={s.dan}>
-              {group(level, (r) => r.parents[0]?.id ?? "").map((siblings) => {
+              {group(level, parentKey).map((siblings) => {
                 const parents = siblings[0].parents;
                 return (
-                  <div className={s.nhom} key={parents[0]?.id ?? "root"}>
+                  <div className={s.nhom} key={parentKey(siblings[0])}>
                     {!!parents.length && (
                       <p>
-                        Con{" "}
+                        {siblings.every((r) => r.person !== r.home)
+                          ? siblings.every((r) => r.person.gender === "female")
+                            ? "Con dâu"
+                            : siblings.every((r) => r.person.gender === "male")
+                              ? "Con rể"
+                              : "Dâu rể"
+                          : "Con"}{" "}
                         {parents
                           .map(
                             (p) =>

@@ -1,19 +1,52 @@
 "use client";
 
 import { exportData, importData } from "@/app/actions/data";
-import { Person } from "@/types";
+import { Person, Relationship } from "@/types";
+import { computeGenerations } from "@/utils/thu-bac";
 import HopThoai, { useXacNhan } from "./chung/HopThoai";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import PersonSelector from "./PersonSelector";
 
 function loiSaoLuu(message: string) {
-  if (message.includes("admin")) return "Chỉ người quản lý mới có quyền này.";
+  if (message.includes("admin")) return "Chỉ quản trị viên mới có quyền này.";
   if (message.startsWith("Lỗi tải dữ liệu"))
     return "Chưa tải được dữ liệu gia phả.";
   return message;
 }
 
-export default function DataImportExport() {
+class LoiTep extends Error {}
+
+function kiemTep(payload: Parameters<typeof importData>[0]) {
+  const { persons, relationships, person_details_private: details = [] } = payload;
+  if (!Array.isArray(details) || !Array.isArray(payload.custom_events ?? []) ||
+      [...persons, ...relationships, ...details, ...(payload.custom_events ?? [])]
+        .some((row) => !row || typeof row !== "object" || "__parsed_extra" in row))
+    throw new LoiTep("Tệp có dòng sai cấu trúc.");
+  if (details.some((d) =>
+    d?.phone_number != null && typeof d.phone_number !== "string"
+  )) throw new LoiTep("Số điện thoại có thể mất số 0 đầu. Hãy dùng bản JSON.");
+  const ids = new Set(persons.map((p) => p.id));
+  if (ids.size !== persons.length || persons.some((p) => !p.id || !p.full_name))
+    throw new LoiTep("Hồ sơ thiếu tên, thiếu mã hoặc trùng mã.");
+  const couples = new Set<string>();
+  for (const r of relationships) {
+    if (!ids.has(r.person_a) || !ids.has(r.person_b) || r.person_a === r.person_b ||
+        !["marriage", "biological_child", "adopted_child"].includes(r.type))
+      throw new LoiTep("Quan hệ trong tệp không hợp lệ.");
+    if (r.type === "marriage") {
+      const key = JSON.stringify([r.person_a, r.person_b]);
+      if (couples.has(key)) throw new LoiTep("Tệp có quan hệ vợ chồng bị trùng.");
+      couples.add(key);
+    }
+  }
+  try {
+    computeGenerations(persons, relationships as Relationship[]);
+  } catch {
+    throw new LoiTep("Không tính được đời. Hãy kiểm tra quan hệ trong tệp.");
+  }
+}
+
+export default function DataImportExport({ persons }: { persons: Person[] }) {
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -33,41 +66,11 @@ export default function DataImportExport() {
 
   const [exportError, setExportError] = useState<string | null>(null);
 
-  const [persons, setPersons] = useState<Person[]>([]);
   const [exportRootId, setExportRootId] = useState<string | null>(null);
-
-  useEffect(() => {
-    async function fetchPersons() {
-      try {
-        const { createClient } = await import("@/utils/supabase/client");
-        const supabase = createClient();
-
-        let allFetched: Person[] = [];
-        let from = 0;
-        const step = 1000;
-
-        while (true) {
-          const { data } = await supabase
-            .from("persons")
-            .select("id, full_name, birth_year, gender, avatar_url, generation")
-            .order("birth_year", { ascending: true, nullsFirst: false })
-            .range(from, from + step - 1);
-
-          if (!data || data.length === 0) break;
-          allFetched = allFetched.concat(data as Person[]);
-          if (data.length < step) break;
-          from += step;
-        }
-        setPersons(allFetched);
-      } catch (err) {
-        console.error("Error fetching persons:", err);
-      }
-    }
-    fetchPersons();
-  }, []);
 
   const handleExport = async (format: "json" | "gedcom" | "csv") => {
     try {
+      setExportError(null);
       setIsExporting(true);
       const rootParam = exportRootId || undefined;
       const data = await exportData(
@@ -78,7 +81,6 @@ export default function DataImportExport() {
 
       if ("error" in data) {
         setExportError(loiSaoLuu(data.error));
-        setTimeout(() => setExportError(null), 5000);
         return;
       }
 
@@ -123,7 +125,6 @@ export default function DataImportExport() {
       URL.revokeObjectURL(url);
     } catch {
       setExportError("Chưa tải được bản sao lưu.");
-      setTimeout(() => setExportError(null), 5000);
     } finally {
       setIsExporting(false);
     }
@@ -159,21 +160,31 @@ export default function DataImportExport() {
         let payload: Parameters<typeof importData>[0];
         if (fileName.endsWith(".ged")) {
           const { parseGedcom } = await import("@/utils/gedcom");
-          payload = parseGedcom(await file.text()) as typeof payload;
+          const text = (await file.text()).trim();
+          if (!/^0 +HEAD\s/.test(text) || !/\n0 +TRLR$/.test(text))
+            throw new LoiTep("Tệp GEDCOM thiếu phần đầu hoặc cuối.");
+          const ids = [...text.matchAll(/^0 +@([^@\r\n]+)@ +INDI\b/gm)].map((m) => m[1]);
+          const known = new Set(ids);
+          if (known.size !== ids.length ||
+              [...text.matchAll(/^1 +(?:HUSB|WIFE|CHIL) +@([^@\r\n]+)@/gm)]
+                .some((m) => !known.has(m[1])))
+            throw new LoiTep("Tệp GEDCOM có mã người trùng hoặc bị thiếu.");
+          payload = parseGedcom(text) as typeof payload;
         } else if (fileName.endsWith(".zip")) {
           const { parseCsvZip } = await import("@/utils/csv");
           payload = (await parseCsvZip(file)) as typeof payload;
         } else {
-          payload = JSON.parse(await file.text());
+          payload = JSON.parse((await file.text()).trim());
         }
         if (
           !Array.isArray(payload?.persons) ||
           !payload.persons.length ||
           !Array.isArray(payload.relationships)
         ) {
-          throw new Error("Tệp trống hoặc thiếu danh sách người hay quan hệ.");
+          throw new LoiTep("Tệp trống hoặc thiếu danh sách người hay quan hệ.");
         }
 
+        kiemTep(payload);
         const backup = await exportData(undefined, true, true);
         if ("error" in backup) {
           setImportStatus({ type: "error", message: loiSaoLuu(backup.error) });
@@ -202,7 +213,7 @@ export default function DataImportExport() {
           message:
             error instanceof SyntaxError
               ? "Tệp JSON không hợp lệ."
-              : error instanceof Error && error.message.startsWith("Tệp trống")
+              : error instanceof LoiTep
                 ? error.message
                 : error instanceof Error && error.message.startsWith("File ZIP")
                   ? "Tệp ZIP thiếu persons.csv hoặc relationships.csv."
@@ -233,7 +244,7 @@ export default function DataImportExport() {
         relationships,
         person_details_private,
         custom_events,
-      });
+      }, pending.name.toLowerCase().endsWith(".ged"));
       if ("error" in result) {
         setImportStatus({
           type: "error",
@@ -242,8 +253,11 @@ export default function DataImportExport() {
         return;
       }
 
+      setExportRootId(null);
+      setIncludePrivate(true);
+      setIncludeEvents(true);
       const parts = [
-        `${result.imported?.persons} thành viên`,
+        `${result.imported?.persons} hồ sơ`,
         `${result.imported?.relationships} quan hệ`,
       ];
       if (result.imported?.person_details_private) {
@@ -252,12 +266,12 @@ export default function DataImportExport() {
         );
       }
       if (result.imported?.custom_events) {
-        parts.push(`${result.imported.custom_events} sự kiện`);
+        parts.push(`${result.imported.custom_events} việc họ`);
       }
 
       setImportStatus({
         type: "success",
-        message: `Phục hồi thành công! Đã nhập ${parts.join(", ")}.`,
+        message: `Đã phục hồi ${parts.join(", ")}.`,
       });
     } catch {
       setImportStatus({
@@ -275,20 +289,22 @@ export default function DataImportExport() {
     <div className="grid gap-6 lg:grid-cols-2">
       <section className="the-lua min-w-0">
         <h2 className="tieu-muc">Sao lưu</h2>
-        <PersonSelector
-          persons={persons}
-          selectedId={exportRootId}
-          onSelect={(id) => {
-            setExportRootId(id);
-            setIncludePrivate(!id);
-            setIncludeEvents(!id);
-          }}
-          label="Sao lưu từ"
-          showAllOption
-          allOptionLabel="Toàn bộ gia phả"
-          className="w-full"
-        />
-        <fieldset className="my-5">
+        <fieldset disabled={isExporting || isImporting}>
+          <PersonSelector
+            persons={persons}
+            selectedId={exportRootId}
+            onSelect={(id) => {
+              setExportRootId(id);
+              setIncludePrivate(!id);
+              setIncludeEvents(!id);
+            }}
+            label="Phạm vi sao lưu"
+            showAllOption
+            allOptionLabel="Toàn bộ gia phả"
+            className="w-full"
+          />
+        </fieldset>
+        <fieldset className="my-5" disabled={isExporting || isImporting}>
           <legend className="nhan">Kèm theo khi xuất JSON và CSV</legend>
           <label htmlFor="private" className="flex gap-3 items-center min-h-12">
             <input
@@ -308,20 +324,31 @@ export default function DataImportExport() {
               checked={includeEvents}
               onChange={(e) => setIncludeEvents(e.target.checked)}
             />
-            Việc họ của cả gia phả
+            Tất cả việc họ
           </label>
         </fieldset>
-        <div className="flex flex-wrap gap-3">
-          {(["json", "gedcom", "csv"] as const).map((format) => (
-            <button
-              key={format}
-              className={format === "json" ? "nut chinh" : "nut"}
-              disabled={isExporting}
-              onClick={() => handleExport(format)}
-            >
-              Xuất {format === "csv" ? "CSV (.zip)" : format.toUpperCase()}
-            </button>
-          ))}
+        <button
+          className="nut chinh w-full"
+          disabled={isExporting || isImporting}
+          onClick={() => handleExport("json")}
+        >
+          Tải bản sao lưu (JSON)
+        </button>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button
+            className="nut"
+            disabled={isExporting || isImporting}
+            onClick={() => handleExport("gedcom")}
+          >
+            Xuất cho phần mềm gia phả (GEDCOM)
+          </button>
+          <button
+            className="nut"
+            disabled={isExporting || isImporting}
+            onClick={() => handleExport("csv")}
+          >
+            Xuất bảng tính (CSV, tệp .zip)
+          </button>
         </div>
         {isExporting && <p role="status">Đang sao lưu…</p>}
         {exportError && (
@@ -347,7 +374,7 @@ export default function DataImportExport() {
         />
         <button
           className="nut"
-          disabled={isImporting}
+          disabled={isImporting || isExporting}
           onClick={() => fileInputRef.current?.click()}
         >
           {isImporting ? "Đang xử lý…" : "Chọn tệp phục hồi"}

@@ -9,6 +9,9 @@ export interface KinshipResult {
   distance: number;
   /** Các bước quan hệ chi tiết */
   pathLabels: string[];
+  /** Mỗi nhánh đi từ con của tổ chung xuống người được chọn. */
+  chart?: { roots: string[]; left: string[]; right: string[] };
+  route?: { id: string; relation: string }[];
 }
 
 export interface PersonNode {
@@ -43,12 +46,12 @@ function compareSeniority(
 ): "senior" | "junior" | "equal" {
   if (a.id === b.id) return "equal";
 
-  if (a.birth_order != null && b.birth_order != null) {
+  if (a.birth_order && b.birth_order) {
     if (a.birth_order < b.birth_order) return "senior";
     if (a.birth_order > b.birth_order) return "junior";
   }
 
-  if (a.birth_year != null && b.birth_year != null) {
+  if (a.birth_year && b.birth_year) {
     if (a.birth_year < b.birth_year) return "senior";
     if (a.birth_year > b.birth_year) return "junior";
   }
@@ -98,16 +101,16 @@ function isAncestorOrFounderSpouse(
   spouseMap: Map<string, string[]>,
   personsMap: Map<string, PersonNode>,
 ): boolean {
-  if (getAncestorDepth(descendantId, ancestorId, parentMap, personsMap) != null) {
-    return true;
-  }
+  // Con ruột vẫn gọi Bố, Mẹ. Từ đời cháu mới gọi theo quy ước đầu Chi.
+  const depth = getAncestorDepth(descendantId, ancestorId, parentMap, personsMap);
+  if (depth != null) return depth > 1;
 
   return (spouseMap.get(ancestorId) ?? []).some((spouseId) => {
     const spouse = personsMap.get(spouseId);
     return (
       spouse != null &&
       getLineageHeadBranch(spouse) != null &&
-      getAncestorDepth(descendantId, spouseId, parentMap, personsMap) != null
+      (getAncestorDepth(descendantId, spouseId, parentMap, personsMap) ?? 0) > 1
     );
   });
 }
@@ -251,13 +254,18 @@ function resolveCoSpouseKinship(
             (personIndex.get(personB.id) ?? Infinity));
 
   return {
-    aCallsB: isASenior ? "Em" : "Chị",
-    bCallsA: isASenior ? "Chị" : "Em",
+    aCallsB: isASenior ? "Em" : personB.gender === "male" ? "Anh" : "Chị",
+    bCallsA: !isASenior ? "Em" : personA.gender === "male" ? "Anh" : "Chị",
+    chart: {
+      roots: [personA.id, sharedSpouseId, personB.id],
+      left: [],
+      right: [],
+    },
     description: `Quan hệ đồng phối ngẫu của ${sharedSpouse.full_name}`,
     distance: 0,
     pathLabels: [
-      `${personA.full_name} là ${getSpouseRole(personA)} của ${sharedSpouse.full_name}.`,
-      `${personB.full_name} là ${getSpouseRole(personB)} của ${sharedSpouse.full_name}.`,
+      `${personA.full_name} là ${getSpouseRole(personA).toLowerCase()} của ${sharedSpouse.full_name}.`,
+      `${personB.full_name} là ${getSpouseRole(personB).toLowerCase()} của ${sharedSpouse.full_name}.`,
     ],
   };
 }
@@ -282,10 +290,11 @@ function resolveCoupleParentKinship(
       bCallsA: "Con",
       description: "Quan hệ con của cặp vợ chồng",
       distance: 1,
+      chart: { roots: [parentOfA, personB.id], left: [personA.id], right: [] },
       pathLabels: parent
         ? [
             `${personA.full_name} là con của ${parent.full_name}.`,
-            `${personB.full_name} là ${getSpouseRole(personB)} của ${parent.full_name}.`,
+            `${personB.full_name} là ${getSpouseRole(personB).toLowerCase()} của ${parent.full_name}.`,
           ]
         : [],
     };
@@ -301,10 +310,11 @@ function resolveCoupleParentKinship(
       bCallsA: personA.gender === "female" ? "Mẹ" : "Bố",
       description: "Quan hệ con của cặp vợ chồng",
       distance: 1,
+      chart: { roots: [parentOfB, personA.id], left: [], right: [personB.id] },
       pathLabels: parent
         ? [
             `${personB.full_name} là con của ${parent.full_name}.`,
-            `${personA.full_name} là ${getSpouseRole(personA)} của ${parent.full_name}.`,
+            `${personA.full_name} là ${getSpouseRole(personA).toLowerCase()} của ${parent.full_name}.`,
           ]
         : [],
     };
@@ -332,8 +342,8 @@ const DESCENDANTS = [
   "Con",
   "Cháu",
   "Chắt",
-  "Chít",
   "Chút",
+  "Chít",
   "Chét",
   "Chót",
   "Chẹt",
@@ -370,181 +380,102 @@ function getDirectDescendantTerm(depth: number): string {
 
 // ── Core Algorithm ──────────────────────────────────────────────────────────
 
-/**
- * Giải quyết danh xưng huyết thống giữa A và B
- */
+// So thứ bậc ở hai nhánh huyết thống. Khi gọi dâu/rể, dùng giới tính
+// của người được chọn nhưng giữ nguyên vai của vợ/chồng họ.
 function resolveBloodTerms(
-  depthA: number,
-  depthB: number,
+  pathA: PersonNode[],
+  pathB: PersonNode[],
   personA: PersonNode,
   personB: PersonNode,
-  pathA: PersonNode[], // Từ A lên tới LCA (không bao gồm LCA)
-  pathB: PersonNode[], // Từ B lên tới LCA (không bao gồm LCA)
+  marriedA: boolean,
+  marriedB: boolean,
 ): [string, string, string] {
-  const genderA = personA.gender;
-  const genderB = personB.gender;
-
-  // 1. QUAN HỆ TRỰC HỆ (A là con cháu B hoặc ngược lại)
-  if (depthA === 0) {
-    // A chính là LCA. B là con cháu của A.
-    // Xác định vế Nội/Ngoại của B đối với A: Dựa vào người con đầu tiên của A trên đường tới B
-    const firstChildOfA = pathB[pathB.length - 1];
-    if (!firstChildOfA) return ["Hậu duệ", "Tiền bối", "Quan hệ Trực hệ"];
-
-    const isPaternal = firstChildOfA.gender === "male";
-
-    const bCallsA = getDirectAncestorTerm(depthB, genderA, isPaternal);
-    const aCallsB = getDirectDescendantTerm(depthB);
-    return [aCallsB, bCallsA, "Quan hệ Trực hệ"];
-  }
-
-  if (depthB === 0) {
-    // B chính là LCA. A là con cháu của B.
-    const firstChildOfB = pathA[pathA.length - 1];
-    if (!firstChildOfB) return ["Tiền bối", "Hậu duệ", "Quan hệ Trực hệ"];
-
-    const isPaternal = firstChildOfB.gender === "male";
-
-    const aCallsB = getDirectAncestorTerm(depthA, genderB, isPaternal);
-    const bCallsA = getDirectDescendantTerm(depthA);
-    return [aCallsB, bCallsA, "Quan hệ Trực hệ"];
-  }
-
-  // 2. QUAN HỆ NGANG HÀNG (Anh chị em ruột hoặc họ hàng)
-  const branchA = pathA[pathA.length - 1]; // Con của LCA phía A
-  const branchB = pathB[pathB.length - 1]; // Con của LCA phía B
-
-  if (!branchA || !branchB) return ["Họ hàng", "Họ hàng", "Quan hệ họ hàng"];
-
-  const seniority = compareSeniority(branchA, branchB);
-
-  // Xác định vế Nội/Ngoại: Dựa vào giới tính của người ở nhánh A (người đang gọi)
-  const isPaternalA = branchA.gender === "male";
-
-  // Anh chị em ruột (Cùng bố mẹ)
-  if (depthA === 1 && depthB === 1) {
-    const aSenior = compareSeniority(personA, personB);
-    if (aSenior === "senior") {
-      return [
-        genderB === "female" ? "Em gái" : "Em trai",
-        genderA === "female" ? "Chị gái" : "Anh trai",
-        "Anh chị em ruột",
-      ];
-    } else {
-      return [
-        genderB === "female" ? "Chị gái" : "Anh trai",
-        genderA === "female" ? "Em gái" : "Em trai",
-        "Anh chị em ruột",
-      ];
-    }
-  }
-
-  // Chú/Bác/Cô/Cậu/Dì (Vế trên - Vế dưới)
-  if (depthA > 1 && depthB === 1) {
-    // B là anh/chị/em của tổ tiên A
-    let termForB = "";
-    const isPaternalSide = branchA.gender === "male";
-
-    if (isPaternalSide) {
-      // Bên Nội (Anh em của bố)
-      if (genderB === "female") {
-        termForB = seniority === "junior" ? "Bác" : "Cô";
-      } else {
-        termForB = seniority === "junior" ? "Bác" : "Chú";
-      }
-    } else {
-      // Bên Ngoại (Anh em của mẹ)
-      if (genderB === "female") {
-        termForB = "Dì";
-      } else {
-        termForB = "Cậu";
-      }
-    }
-
-    // Nếu cách nhiều đời (ví dụ B là anh của ông nội)
-    let prefix = "";
-    if (depthA === 3) prefix = genderB === "female" ? "Bà " : "Ông ";
-    else if (depthA === 4) prefix = genderB === "female" ? "Cụ bà " : "Cụ ông ";
-    else if (depthA > 4) prefix = ANCESTORS[depthA - 1] + " ";
-
-    return [
-      (prefix + termForB).trim(),
-      getDirectDescendantTerm(depthA),
-      isPaternalSide ? "Bên Nội (Vế trên)" : "Bên Ngoại (Vế trên)",
-    ];
-  }
-
-  // Ngược lại của trường hợp trên
-  if (depthA === 1 && depthB > 1) {
+  const depthA = pathA.length;
+  const depthB = pathB.length;
+  if (depthA < depthB) {
     const [bCallsA, aCallsB, desc] = resolveBloodTerms(
-      depthB,
-      depthA,
-      personB,
-      personA,
       pathB,
       pathA,
+      personB,
+      personA,
+      marriedB,
+      marriedA,
     );
     return [aCallsB, bCallsA, desc];
   }
 
-  // Anh em họ (Cùng thế hệ hoặc lệch thế hệ nhưng không trực hệ)
-  if (depthA > 1 && depthB > 1) {
-    const side = isPaternalA ? "Nội" : "Ngoại";
-
-    if (depthA === depthB) {
-      // Cùng thế hệ
-      if (seniority === "senior") {
-        return [
-          "Em họ",
-          genderA === "female" ? "Chị họ" : "Anh họ",
-          `Anh em họ ${side}`,
-        ];
-      } else {
-        return [
-          genderB === "female" ? "Chị họ" : "Anh họ",
-          "Em họ",
-          `Anh em họ ${side}`,
-        ];
-      }
-    } else {
-      // Lệch thế hệ
-      const genDiff = depthA - depthB;
-      if (genDiff > 0) {
-        // B ở vế trên
-        let termForB = "Họ hàng";
-        if (genDiff === 1) {
-          const isPaternalSide = branchA.gender === "male";
-          if (isPaternalSide) {
-            termForB =
-              genderB === "female"
-                ? seniority === "junior"
-                  ? "Bác họ"
-                  : "Cô họ"
-                : seniority === "junior"
-                  ? "Bác họ"
-                  : "Chú họ";
-          } else {
-            termForB = genderB === "female" ? "Dì họ" : "Cậu họ";
-          }
-        } else {
-          termForB = genderB === "female" ? "Bà họ" : "Ông họ";
-        }
-        return [termForB, "Cháu họ", `Họ hàng ${side}`];
-      } else {
-        const [bCallsA, aCallsB, desc] = resolveBloodTerms(
-          depthB,
-          depthA,
-          personB,
-          personA,
-          pathB,
-          pathA,
-        );
-        return [aCallsB, bCallsA, desc];
-      }
-    }
+  const suffixA = personA.gender === "male" ? " rể" : " dâu";
+  const familyA = personA.gender === "male" ? " vợ" : " chồng";
+  if (depthB === 0) {
+    const paternal = pathA[1]?.gender === "male";
+    return [
+      getDirectAncestorTerm(depthA, personB.gender, paternal) +
+        (marriedA ? familyA : ""),
+      getDirectDescendantTerm(depthA) + (marriedA ? suffixA : ""),
+      "Quan hệ Trực hệ",
+    ];
   }
 
-  return ["Người trong họ", "Người trong họ", "Quan hệ họ hàng"];
+  const branchA = pathA[depthA - 1];
+  const branchB = pathB[depthB - 1];
+  const seniority = compareSeniority(branchA, branchB);
+  const paternal = (depthB === 1 ? branchA : pathA[1]).gender === "male";
+  const side = paternal ? "Nội" : "Ngoại";
+  const cousin = depthB > 1;
+
+  if (depthA === depthB) {
+    function sibling(
+      target: PersonNode,
+      older: boolean,
+      married: boolean,
+      caller: PersonNode,
+      throughSpouse: boolean,
+    ) {
+      const male = target.gender === "male";
+      const senior = male ? "Anh" : "Chị";
+      const role =
+        seniority === "equal" ? senior + "/Em" : older ? senior : "Em";
+      const family = caller.gender === "male" ? " vợ" : " chồng";
+      if (married || throughSpouse)
+        return role + (married ? (male ? " rể" : " dâu") : family) +
+          (cousin ? " (họ)" : "");
+      if (cousin) return role + " họ";
+      return seniority === "equal" ? role : role + (male ? " trai" : " gái");
+    }
+    return [
+      sibling(personB, seniority === "junior", marriedB, personA, marriedA),
+      sibling(personA, seniority === "senior", marriedA, personB, marriedB),
+      cousin ? `Anh em họ ${side}` : "Anh chị em ruột",
+    ];
+  }
+
+  // A ở đời dưới. Anh chị em họ của bố/mẹ cũng theo bên của bố/mẹ,
+  // dù nhánh ngay dưới tổ chung đi qua một người khác giới.
+  const gap = depthA - depthB;
+  const female = personB.gender === "female";
+  let term = "";
+  if (gap === 1 || !cousin) {
+    let younger: string;
+    if (pathB[0].gender === "female")
+      younger = marriedB ? "Dượng" : paternal ? "Cô" : "Dì";
+    else if (paternal) younger = marriedB ? "Thím" : "Chú";
+    else younger = marriedB ? "Mợ" : "Cậu";
+    if (seniority === "equal") term = "Bác/" + younger;
+    else term = seniority === "junior" ? "Bác" : younger;
+  }
+  if (gap > 1) {
+    let prefix = ANCESTORS[gap] || `Tổ đời ${gap}`;
+    if (gap === 2) prefix = female ? "Bà" : "Ông";
+    if (gap === 3) prefix = female ? "Cụ bà" : "Cụ ông";
+    term = term ? prefix + " " + term : prefix;
+  }
+  const relative = cousin ? " họ" : "";
+  return [
+    term + relative + (marriedA && !marriedB ? familyA : ""),
+    getDirectDescendantTerm(Math.max(2, gap)) +
+      (marriedA ? suffixA : "") + relative,
+    cousin ? `Họ hàng ${side}` : `Bên ${side} (Vế trên)`,
+  ];
 }
 
 // ── Data Processing ──────────────────────────────────────────────────────────
@@ -589,6 +520,8 @@ function findBloodKinship(
   personB: PersonNode,
   personsMap: Map<string, PersonNode>,
   parentMap: Map<string, string[]>,
+  selectedA = personA,
+  selectedB = personB,
 ): KinshipResult | null {
   const ancA = getAncestryData(personA.id, parentMap, personsMap);
   const ancB = getAncestryData(personB.id, parentMap, personsMap);
@@ -612,12 +545,12 @@ function findBloodKinship(
   const dataB = ancB.get(lcaId)!;
 
   const [aCallsB, bCallsA, description] = resolveBloodTerms(
-    dataA.depth,
-    dataB.depth,
-    personA,
-    personB,
     dataA.path,
     dataB.path,
+    selectedA,
+    selectedB,
+    selectedA.id !== personA.id,
+    selectedB.id !== personB.id,
   );
 
   const lcaName = personsMap.get(lcaId)?.full_name ?? "Tổ tiên chung";
@@ -635,6 +568,13 @@ function findBloodKinship(
     description: `${description} (Tổ tiên chung: ${lcaName})`,
     distance: minDistance,
     pathLabels: pathParts,
+    chart: {
+      roots: [COMMON_FOUNDER_ID, COMMON_FOUNDRESS_ID].includes(lcaId)
+        ? []
+        : [lcaId],
+      left: dataA.path.map((p) => p.id).reverse(),
+      right: dataB.path.map((p) => p.id).reverse(),
+    },
   };
 }
 
@@ -677,6 +617,7 @@ export function computeKinship(
       bCallsA: personA.gender === "female" ? "Vợ" : "Chồng",
       description: "Quan hệ Hôn nhân",
       distance: 0,
+      chart: { roots: [personA.id, personB.id], left: [], right: [] },
       pathLabels: [`${personA.full_name} và ${personB.full_name} là vợ chồng.`],
     };
   }
@@ -724,253 +665,94 @@ export function computeKinship(
     );
   }
 
-  // 4. Kiểm tra quan hệ thông qua hôn nhân của A
-  for (const sId of spousesA) {
-    if (sId === personB.id) continue; // Đã xử lý ở bước 0
-    const spouseA = personsMap.get(sId);
-    if (!spouseA) continue;
-    const res = findBloodKinship(spouseA, personB, personsMap, parentMap);
-
-    if (res) {
-      let aCallsB = res.aCallsB;
-      let bCallsA = res.bCallsA;
-
-      // --- A gọi B thông qua spouseA ---
-      // A gọi người trong họ của vợ/chồng mình
-      const suffix = personA.gender === "male" ? " vợ" : " chồng";
-
-      if (
-        res.aCallsB === "Bố" ||
-        res.aCallsB === "Mẹ" ||
-        res.aCallsB.startsWith("Ông") ||
-        res.aCallsB.startsWith("Bà") ||
-        res.aCallsB.startsWith("Cụ")
-      ) {
-        aCallsB = res.aCallsB + suffix;
-      } else if (res.aCallsB.includes("Anh trai")) {
-        aCallsB = "Anh" + suffix;
-      } else if (res.aCallsB.includes("Chị gái")) {
-        aCallsB = "Chị" + suffix;
-      } else if (res.aCallsB === "Em họ") {
-        aCallsB = "Em " + suffix + " (họ)";
-      } else if (res.aCallsB === "Chị họ") {
-        aCallsB = "Chị " + suffix + " (họ)";
-      } else if (res.aCallsB === "Anh họ") {
-        aCallsB = "Anh " + suffix + " (họ)";
-      } else if (res.aCallsB.includes("Em")) {
-        aCallsB = "Em" + suffix;
-      } else if (
-        ["Bác", "Chú", "Cô", "Cậu", "Dì"].includes(res.aCallsB) ||
-        res.aCallsB.endsWith(" họ")
-      ) {
-        aCallsB = res.aCallsB.replace(" họ", "") + suffix;
-      }
-
-      // --- B gọi A thông qua spouseA ---
-      // Người trong họ của spouseA gọi A (là dâu/rể)
-      if (res.bCallsA === "Con") {
-        bCallsA = personA.gender === "male" ? "Con rể" : "Con dâu";
-      } else if (res.bCallsA === "Cháu") {
-        bCallsA = personA.gender === "male" ? "Cháu rể" : "Cháu dâu";
-      } else if (
-        res.bCallsA.includes("Anh trai") ||
-        res.bCallsA.includes("Chị gái")
-      ) {
-        bCallsA = personA.gender === "male" ? "Anh rể" : "Chị dâu";
-      } else if (res.bCallsA.includes("Em")) {
-        bCallsA = personA.gender === "male" ? "Em rể" : "Em dâu";
-        if (res.bCallsA.includes("họ")) {
-          bCallsA += " (họ)";
-        }
-      } else if (res.bCallsA === "Chị họ") {
-        bCallsA = "Anh rể (họ)";
-      } else if (res.bCallsA === "Anh họ") {
-        bCallsA = "Chị dâu (họ)";
-      } else if (res.bCallsA === "Chú") {
-        bCallsA = "Cô";
-      } else if (res.bCallsA === "Chú họ") {
-        bCallsA = "Thím họ";
-      } else if (res.bCallsA === "Bác họ") {
-        bCallsA = "Bác họ";
-      } else if (res.bCallsA === "Cô") {
-        bCallsA = "Chú";
-      } else if (res.bCallsA === "Cậu") {
-        bCallsA = "Dì";
-      } else if (res.bCallsA === "Dì") {
-        bCallsA = "Cậu";
-      } else if (res.bCallsA === "Bà Cô") {
-        bCallsA = "Ông Dượng";
-      } else if (res.bCallsA === "Ông Chú") {
-        bCallsA = "Bà Thím";
-      } else if (res.bCallsA === "Ông Bác") {
-        bCallsA = "Bà Bác";
-      } else {
-        bCallsA =
-          (personA.gender === "male" ? "Chồng" : "Vợ") + " của " + res.bCallsA;
-      }
-
-      return {
-        ...res,
-        aCallsB,
-        bCallsA,
-        description: `Thông qua hôn nhân của ${spouseA.full_name}`,
-        pathLabels: [
-          `${personA.full_name} là ${personA.gender === "male" ? "Chồng" : "Vợ"} của ${spouseA.full_name}`,
-          ...res.pathLabels,
-        ],
-      };
-    }
-  }
-
-  // 5. Kiểm tra quan hệ thông qua hôn nhân của B
+  // 4. Qua vợ/chồng của một bên trước, rồi mới đến cả hai bên.
   const spousesB = spouseMap.get(personB.id) ?? [];
-  for (const sId of spousesB) {
-    const spouseB = personsMap.get(sId);
-    if (!spouseB) continue;
-    const res = findBloodKinship(personA, spouseB, personsMap, parentMap);
-    if (res) {
-      let aCallsB = res.aCallsB;
-      let bCallsA = res.bCallsA;
-
-      // --- A gọi B thông qua spouseB ---
-      // A gọi spouse của người thân mình (S)
-      if (res.aCallsB === "Con") {
-        aCallsB = personB.gender === "male" ? "Con rể" : "Con dâu";
-      } else if (res.aCallsB === "Cháu") {
-        aCallsB = personB.gender === "male" ? "Cháu rể" : "Cháu dâu";
-      } else if (res.aCallsB.includes("Anh trai")) {
-        aCallsB = personB.gender === "female" ? "Chị dâu" : "Anh rể";
-      } else if (res.aCallsB.includes("Chị gái")) {
-        aCallsB = personB.gender === "male" ? "Anh rể" : "Chị dâu";
-      } else if (res.aCallsB.includes("Chị họ")) {
-        aCallsB = "Anh rể (họ)";
-      } else if (res.aCallsB.includes("Anh họ")) {
-        aCallsB = "Chị dâu (họ)";
-      } else if (res.aCallsB.includes("Em")) {
-        aCallsB = personB.gender === "male" ? "Em rể (họ)" : "Em dâu (họ)";
-      } else if (res.aCallsB === "Chú") {
-        aCallsB = "Cô";
-      } else if (res.aCallsB === "Chú họ") {
-        aCallsB = "Thím họ";
-      } else if (res.aCallsB === "Cô") {
-        aCallsB = "Chú";
-      } else if (res.aCallsB === "Cậu") {
-        aCallsB = "Dì";
-      } else if (res.aCallsB === "Dì") {
-        aCallsB = "Cậu";
-      } else if (res.aCallsB === "Bà Cô") {
-        aCallsB = "Ông Dượng";
-      } else if (res.aCallsB === "Ông Chú") {
-        aCallsB = "Bà Thím";
-      } else if (res.aCallsB === "Ông Bác") {
-        aCallsB = "Bà Bác";
-      } else {
-        aCallsB =
-          (personB.gender === "male" ? "Chồng" : "Vợ") + " của " + res.aCallsB;
-      }
-
-      // --- B gọi A thông qua spouseB ---
-      // B gọi người thân của vợ/chồng mình (spouseB)
-      const suffix = personB.gender === "male" ? " vợ" : " chồng";
-
-      if (
-        res.bCallsA === "Bố" ||
-        res.bCallsA === "Mẹ" ||
-        res.bCallsA.startsWith("Ông") ||
-        res.bCallsA.startsWith("Bà") ||
-        res.bCallsA.startsWith("Cụ")
-      ) {
-        bCallsA = res.bCallsA + suffix;
-      } else if (res.bCallsA.includes("Anh trai")) {
-        bCallsA = "Anh" + suffix;
-      } else if (res.bCallsA.includes("Chị gái")) {
-        bCallsA = "Chị" + suffix;
-      } else if (res.bCallsA === "Em họ") {
-        bCallsA = "Em" + suffix + " (họ)";
-      } else if (res.bCallsA === "Chị họ") {
-        bCallsA = "Chị" + suffix + " (họ)";
-      } else if (res.bCallsA === "Anh họ") {
-        bCallsA = "Anh" + suffix + " (họ)";
-      } else if (res.bCallsA.includes("Em")) {
-        bCallsA = "Em" + suffix;
-      } else if (
-        ["Bác", "Chú", "Cô", "Cậu", "Dì"].includes(res.bCallsA) ||
-        res.bCallsA.endsWith(" họ")
-      ) {
-        bCallsA = res.bCallsA + suffix;
-      }
-
-      return {
-        ...res,
-        aCallsB,
-        bCallsA,
-        description: `Thông qua hôn nhân của ${spouseB.full_name}`,
-        pathLabels: [
-          ...res.pathLabels,
-          `${personB.full_name} là ${personB.gender === "male" ? "Chồng" : "Vợ"} của ${spouseB.full_name}`,
-        ],
-      };
+  function viaMarriage(idA: string, idB: string) {
+    const a = personsMap.get(idA);
+    const b = personsMap.get(idB);
+    if (!a || !b || idA === idB) return null;
+    const res = findBloodKinship(a, b, personsMap, parentMap, personA, personB);
+    if (!res) return null;
+    const marriedA = idA !== personA.id;
+    const marriedB = idB !== personB.id;
+    const through = marriedA && marriedB
+      ? `cả ${a.full_name} và ${b.full_name}`
+      : marriedA ? a.full_name : b.full_name;
+    if (marriedA)
+      res.pathLabels.unshift(
+        `${personA.full_name} là ${getSpouseRole(personA).toLowerCase()} của ${a.full_name}`,
+      );
+    if (marriedB)
+      res.pathLabels.push(
+        `${personB.full_name} là ${getSpouseRole(personB).toLowerCase()} của ${b.full_name}`,
+      );
+    return applyFounderTerms(
+      { ...res, description: `Thông qua hôn nhân của ${through}` },
+      personA,
+      personB,
+      parentMap,
+      spouseMap,
+      personsMap,
+    );
+  }
+  for (const id of spousesA) {
+    const res = viaMarriage(id, personB.id);
+    if (res) return res;
+  }
+  for (const id of spousesB) {
+    const res = viaMarriage(personA.id, id);
+    if (res) return res;
+  }
+  for (const idA of spousesA) {
+    for (const idB of spousesB) {
+      const res = viaMarriage(idA, idB);
+      if (res) return res;
     }
   }
 
-  // 6. Kiểm tra quan hệ thông qua cả hôn nhân của A và B
-  for (const sIdA of spousesA) {
-    const spouseA = personsMap.get(sIdA);
-    if (!spouseA) continue;
-    for (const sIdB of spousesB) {
-      if (sIdA === sIdB) continue;
-      const spouseB = personsMap.get(sIdB);
-      if (!spouseB) continue;
-
-      const res = findBloodKinship(spouseA, spouseB, personsMap, parentMap);
-      if (res) {
-        // res trả về cách gọi người thân của vợ/chồng mình (spouse) nên đổi ngôi
-        const prefixA = personA.gender === "male" ? "Chồng" : "Vợ";
-        const prefixB = personB.gender === "male" ? "Chồng" : "Vợ";
-
-        let aCallsB = `${prefixB} của ${res.aCallsB}`;
-        let bCallsA = `${prefixA} của ${res.bCallsA}`;
-
-        // Đặc biệt: Anh em cột chèo / Chị em dâu (nếu spouseA và spouseB là anh chị em ruột)
-        if (res.description.includes("Anh chị em ruột")) {
-          if (
-            personA.gender === "male" &&
-            personB.gender === "male" &&
-            spouseA.gender === "female" &&
-            spouseB.gender === "female"
-          ) {
-            aCallsB = "Anh em cột chèo";
-            bCallsA = "Anh em cột chèo";
-          } else if (
-            personA.gender === "female" &&
-            personB.gender === "female" &&
-            spouseA.gender === "male" &&
-            spouseB.gender === "male"
-          ) {
-            aCallsB = "Chị em dâu";
-            bCallsA = "Chị em dâu";
-          }
-        }
-
-        return {
-          ...res,
-          aCallsB,
-          bCallsA,
-          description: `Thông qua hôn nhân của cả ${spouseA.full_name} và ${spouseB.full_name}`,
-          pathLabels: [
-            `${personA.full_name} là ${prefixA} của ${spouseA.full_name}`,
-            ...res.pathLabels,
-            `${personB.full_name} là ${prefixB} của ${spouseB.full_name}`,
-          ],
-        };
-      }
+  // Có thể nối qua nhiều cuộc hôn nhân dù không có quy tắc xưng hô.
+  // Dùng cùng điểm nối giữa các chi, không suy ra vai vế từ đường này.
+  const links = new Map<string, { id: string; relation: string }[]>();
+  function link(from: string, id: string, relation: string) {
+    const list = links.get(from) ?? [];
+    list.push({ id, relation });
+    links.set(from, list);
+  }
+  for (const { person_a: a, person_b: b, type } of relationships) {
+    if (!personsMap.has(a) || !personsMap.has(b)) continue;
+    if (type === "marriage") {
+      link(a, b, "Vợ chồng");
+      link(b, a, "Vợ chồng");
+    } else if (type === "biological_child" || type === "adopted_child") {
+      link(a, b, "Con");
+      link(b, a, "Cha hoặc mẹ");
     }
   }
-
+  for (const [head, parents] of parentMap) {
+    if (!parents.includes(COMMON_FOUNDER_ID)) continue;
+    link(head, COMMON_FOUNDER_ID, "Tổ chung theo quy ước của dòng họ");
+    link(COMMON_FOUNDER_ID, head, "Người đứng đầu chi");
+  }
+  const previous = new Map([[personA.id, { from: "", relation: "" }]]);
+  for (const from of previous.keys()) {
+    if (from === personB.id) break;
+    for (const { id, relation } of links.get(from) ?? []) {
+      if (!previous.has(id)) previous.set(id, { from, relation });
+    }
+  }
+  const route = [];
+  for (let id = personB.id; id && previous.has(id);) {
+    const step = previous.get(id)!;
+    route.push({ id, relation: step.relation });
+    id = step.from;
+  }
   return {
     aCallsB: "Chưa xác định",
     bCallsA: "Chưa xác định",
-    description: "Không tìm thấy quan hệ trong phạm vi dữ liệu",
+    route: route.length ? route.reverse() : undefined,
+    description: route.length
+      ? "Hai người có liên hệ gia đình nhưng chưa xác định được cách gọi."
+      : "Không tìm thấy đường nối giữa hai người trong gia phả.",
     distance: -1,
     pathLabels: [],
   };

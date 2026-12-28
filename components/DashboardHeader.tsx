@@ -4,9 +4,9 @@ import DanhMuc from "./khung/DanhMuc";
 import NutTrinhChieu from "./khung/NutTrinhChieu";
 import Link from "next/link";
 
-import { getProfile, getSupabase } from "@/utils/supabase/queries";
+import { getProfile, getSupabase, getUser } from "@/utils/supabase/queries";
 export default async function DashboardHeader() {
-  const profile = await getProfile();
+  const [user, profile] = await Promise.all([getUser(), getProfile()]);
   const count =
     profile?.is_active && profile.role === "admin"
       ? (
@@ -25,7 +25,7 @@ export default async function DashboardHeader() {
       <DanhMuc />
       <div className="phai flex items-center gap-3">
         {profile?.is_active && <NutTrinhChieu />}{" "}
-        {profile ? (
+        {user ? (
           <HeaderMenu count={count ?? 0} />
         ) : (
           <Link href="/login" className="nut chinh">

@@ -38,9 +38,7 @@ Phù hợp với người Việt Nam.
 
 ## Demo
 
-- Demo: [giapha-os.homielab.com](https://giapha-os.homielab.com)
-- Tài khoản: `giaphaos@homielab.com`
-- Mật khẩu: `giaphaos`
+Chạy `npm run xem-thu` trên máy cá nhân với dữ liệu giả. Không dùng tài khoản thử cho web thật.
 
 ## Hình ảnh Giao diện
 
@@ -79,42 +77,36 @@ Chỉ cần khoảng 10 -> 15 phút là bạn có thể tự dựng hệ thống
 
 ## Cách 1: Deploy nhanh lên Vercel
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fhomielab%2Fgiapha-os&env=SITE_NAME,NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY)
+Dùng [danh sách kiểm triển khai và quay lui](docs/production.md). Chọn đúng kho mã của gia đình, đặt Install Command là `npm ci` và Build Command là `npm run build`. Khởi tạo cơ sở dữ liệu và kiểm tra tài khoản quản trị trước khi mở cho khách.
 
-1. Tạo tài khoản miễn phí tại https://vercel.com nếu chưa có (khuyên dùng đăng ký bằng tài khoản GitHub cho nhanh).
-2. Nhấn nút Deploy bên trên.
-3. Điền các biến môi trường đã lưu ở **bước 1**:
-   - `NEXT_PUBLIC_SUPABASE_URL` = `Project URL`
-   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY` = `Project API Keys`
-4. Nhấn **Deploy** và chờ 2 -> 3 phút.
-
-Bạn sẽ có một đường link website để sử dụng ngay.
+Với Docker, điền ba biến trong `.env.local` rồi chạy `docker compose --env-file .env.local up --build`. Cần dựng lại ảnh khi đổi cấu hình công khai.
 
 ---
 
 ## Cách 2: Chạy trên máy cá nhân
 
-Yêu cầu: máy đã cài [Node.js](https://nodejs.org/en) và [Bun](https://bun.sh/)
+Yêu cầu: máy đã cài [Node.js](https://nodejs.org/en) 22 và npm
 
 1. Clone hoặc tải project về máy.
-2. Đổi tên file `.env.example` thành `.env.local`.
-3. Mở file `.env.local` và điền các giá trị đã lưu ở **bước 1**.
+2. Chép file `.env.example` thành `.env.local`.
+3. Mở file `.env.local` và điền tên gia phả cùng địa chỉ và khóa công khai Supabase.
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL="https://your-project.supabase.co"
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY="your-anon-key"
 ```
 
-4. Cài thư viện
+4. Với dự án Supabase mới, chạy `docs/schema.sql` trong SQL Editor trước khi đăng ký tài khoản đầu tiên.
+5. Cài thư viện
 
 ```bash
-bun install
+npm ci
 ```
 
-5. Chạy dự án
+6. Chạy dự án
 
 ```bash
-bun run dev
+npm run dev
 ```
 
 Mở trình duyệt và truy cập: `http://localhost:3000`

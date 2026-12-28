@@ -57,29 +57,17 @@ export const giaPha = cache(async (editing = false) => {
     );
     return { persons, relationships, canEdit: false, active: false };
   }
-  // Số quan hệ có thể vượt giới hạn trả về của PostgREST.
-  async function all<T>(table: "persons" | "relationships") {
-    const rows: T[] = [];
-    const limit = 500;
-    for (;;) {
-      const { data, error, count } = await db
+  const all = <T>(table: "persons" | "relationships") =>
+    docHet<T>((from, to) =>
+      db
         .from(table)
         .select("*", { count: "exact" })
         .order(table === "persons" ? "birth_year" : "created_at", {
           nullsFirst: false,
         })
         .order("id")
-        .range(rows.length, rows.length + limit - 1);
-      if (error) throw error;
-      rows.push(...(data as T[]));
-      if (
-        !data.length ||
-        rows.length >= (count ?? Infinity) ||
-        (count == null && data.length < limit)
-      )
-        return rows;
-    }
-  }
+        .range(from, to),
+    );
   const [persons, relationships] = await Promise.all([
     all<Person>("persons"),
     all<Relationship>("relationships"),
@@ -93,11 +81,33 @@ export const giaPha = cache(async (editing = false) => {
 });
 export const viecHo = cache(async () => {
   if (!(await getProfile())?.is_active) return [];
-  const { data, error } = await (
-    await getSupabase()
-  )
-    .from("custom_events")
-    .select("id,name,content,event_date,location,created_by");
-  if (error) throw error;
-  return data;
+  const db = await getSupabase();
+  return docHet((from, to) =>
+    db
+      .from("custom_events")
+      .select("id,name,content,event_date,location,created_by", { count: "exact" })
+      .order("event_date")
+      .order("id")
+      .range(from, to),
+  );
 });
+
+// PostgREST có thể trả ít hơn số dòng yêu cầu. Mỗi truy vấn cần thứ tự ổn định.
+export async function docHet<T>(
+  page: (from: number, to: number) => PromiseLike<{
+    data: T[] | null;
+    error: unknown;
+    count: number | null;
+  }>,
+) {
+  const rows: T[] = [];
+  const limit = 500;
+  for (;;) {
+    const { data, error, count } = await page(rows.length, rows.length + limit - 1);
+    if (error) throw error;
+    if (!data || (!data.length && rows.length < (count ?? 0)))
+      throw new Error("Không tải đủ dữ liệu.");
+    rows.push(...data);
+    if (count == null ? data.length < limit : rows.length >= count) return rows;
+  }
+}

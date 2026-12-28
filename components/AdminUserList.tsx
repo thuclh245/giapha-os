@@ -9,17 +9,16 @@ import {
 import config from "@/app/config";
 import DonDangKy from "./DonDangKy";
 import s from "./tai-khoan.module.css";
-import { useRouter } from "next/navigation";
 import { Person, Relationship, AdminUserData, UserRole } from "@/types";
 import TrangViec from "./chung/TrangViec";
 import HopThoai, { useXacNhan } from "./chung/HopThoai";
 import { Trash } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const roleLabels: Record<UserRole, string> = {
-  admin: "Quản lý",
-  editor: "Biên tập",
-  member: "Người xem",
+  admin: "Quản trị viên",
+  editor: "Biên tập viên",
+  member: "Thành viên",
 };
 
 interface AdminUserListProps {
@@ -37,14 +36,13 @@ interface Notification {
 export default function AdminUserList({
   people,
   links,
-  initialUsers,
+  initialUsers: users,
   currentUserId,
 }: AdminUserListProps) {
-  const router = useRouter();
   const [hoi, hop] = useXacNhan();
-  const [users, setUsers] = useState<AdminUserData[]>(initialUsers);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const createForm = useRef<HTMLFormElement>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [notification, setNotification] = useState<Notification | null>(null);
   const isDemo = () => window.location.hostname === config.demoDomain;
@@ -54,8 +52,12 @@ export default function AdminUserList({
     type: "success" | "error" | "info" = "info",
   ) => {
     setNotification({ message, type });
-    setTimeout(() => setNotification(null), 5000);
   };
+  useEffect(() => {
+    if (!notification) return;
+    const timer = setTimeout(() => setNotification(null), 5000);
+    return () => clearTimeout(timer);
+  }, [notification]);
 
   const handleRoleChange = async (userId: string, newRole: UserRole) => {
     if (isDemo()) {
@@ -66,14 +68,11 @@ export default function AdminUserList({
       setLoadingId(userId);
       const result = await changeUserRole(userId, newRole);
 
-      if (result?.error) {
+      if (!result || "error" in result) {
         showNotification("Chưa thể đổi vai trò.", "error");
         return;
       }
 
-      setUsers(
-        users.map((u) => (u.id === userId ? { ...u, role: newRole } : u)),
-      );
       showNotification("Đã đổi vai trò.", "success");
     } catch {
       showNotification("Chưa thể đổi vai trò.", "error");
@@ -91,18 +90,13 @@ export default function AdminUserList({
       setLoadingId(userId);
       const result = await toggleUserStatus(userId, newStatus);
 
-      if (result?.error) {
+      if (!result || "error" in result) {
         showNotification("Chưa thể đổi trạng thái.", "error");
         return;
       }
 
-      setUsers(
-        users.map((u) =>
-          u.id === userId ? { ...u, is_active: newStatus } : u,
-        ),
-      );
       showNotification(
-        `Đã ${newStatus ? "duyệt" : "khoá"} tài khoản.`,
+        `Đã ${newStatus ? "mở khóa" : "khóa"} tài khoản.`,
         "success",
       );
     } catch {
@@ -129,13 +123,11 @@ export default function AdminUserList({
       setLoadingId(userId);
       const result = await deleteUser(userId);
 
-      if (result?.error) {
+      if (!result || "error" in result) {
         showNotification("Chưa thể xóa tài khoản.", "error");
         return;
       }
 
-      router.refresh();
-      setUsers(users.filter((u) => u.id !== userId));
       showNotification("Đã xóa tài khoản.", "success");
     } catch {
       showNotification("Chưa thể xóa tài khoản.", "error");
@@ -144,8 +136,25 @@ export default function AdminUserList({
     }
   };
 
+  const closeCreate = async () => {
+    if (isCreating) return;
+    if (createForm.current) {
+      const fields = new FormData(createForm.current);
+      const changed =
+        fields.get("email") ||
+        fields.get("password") ||
+        fields.get("role") !== "member" ||
+        fields.get("is_active") !== "true";
+      if (changed && !(await hoi({ ten: "Bỏ thông tin vừa nhập?", nut: "Bỏ" })))
+        return;
+    }
+    setNotification(null);
+    setIsCreateModalOpen(false);
+  };
+
   const handleCreateUser = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isCreating) return;
     if (isDemo()) {
       showNotification("Trang dùng thử không cho tạo tài khoản.", "info");
       setIsCreateModalOpen(false);
@@ -156,11 +165,11 @@ export default function AdminUserList({
     try {
       const result = await adminCreateUser(formData);
 
-      if (result?.error) {
+      if (!result || "error" in result) {
         showNotification(
-          result.error === "Vai trò không hợp lệ."
+          result?.error === "Vai trò không hợp lệ."
             ? result.error
-            : result.error.includes("bắt buộc")
+            : result?.error.includes("bắt buộc")
               ? "Hãy nhập địa chỉ thư và mật khẩu."
               : "Chưa thể tạo tài khoản. Hãy kiểm tra lại địa chỉ thư.",
           "error",
@@ -170,7 +179,6 @@ export default function AdminUserList({
 
       showNotification("Đã tạo tài khoản.", "success");
       setIsCreateModalOpen(false);
-      setTimeout(() => window.location.reload(), 1500);
     } catch {
       showNotification("Chưa thể tạo tài khoản.", "error");
     } finally {
@@ -194,7 +202,11 @@ export default function AdminUserList({
       nut={
         <button
           className="nut chinh"
-          onClick={() => setIsCreateModalOpen(true)}
+          disabled={loadingId !== null}
+          onClick={() => {
+            setNotification(null);
+            setIsCreateModalOpen(true);
+          }}
         >
           Tạo tài khoản
         </button>
@@ -217,7 +229,7 @@ export default function AdminUserList({
             disabled={loadingId !== null}
           />
         ))}
-        <h2 className="tieu-muc">Đã duyệt</h2>
+        <h2 className="tieu-muc">Tài khoản đã duyệt</h2>
       </div>
       <table className="bang-lua max-lg:block lg:rounded-3xl lg:overflow-hidden lg:border-separate lg:border-spacing-0 lg:bg-(--lua-the)">
         <thead className="max-lg:sr-only">
@@ -232,15 +244,15 @@ export default function AdminUserList({
         <tbody className="max-lg:grid max-lg:grid-cols-1 max-lg:gap-4">
           {approved.map((user) => {
             const self = user.id === currentUserId;
-            const busy = loadingId === user.id;
+            const busy = loadingId !== null;
             return (
               <tr
                 key={user.id}
-                className="the-lua lg:border-0 lg:bg-transparent lg:p-0 max-lg:block max-lg:min-w-0 max-lg:[&>td]:flex max-lg:[&>td]:items-center max-lg:[&>td]:justify-between max-lg:[&>td]:gap-2 max-lg:[&>td]:px-0 max-lg:[&>td]:py-2"
+                className="the-lua lg:border-0 lg:bg-transparent lg:p-0 max-lg:block max-lg:min-w-0 max-lg:[&>td]:flex max-lg:[&>td]:flex-wrap max-lg:[&>td]:items-center max-lg:[&>td]:justify-between max-lg:[&>td]:gap-2 max-lg:[&>td]:px-0 max-lg:[&>td]:py-2"
               >
-                <td className="font-semibold max-lg:border-t-0 max-lg:flex-col max-lg:items-start! max-lg:gap-0! lg:max-w-xs">
+                <td className="font-semibold wrap-anywhere max-lg:border-t-0 max-lg:flex-col max-lg:items-start! max-lg:gap-0! lg:max-w-xs">
                   {user.email}
-                  <div className="font-normal">
+                  <div className="font-(family-name:--serif) font-bold max-w-full">
                     {people.find((p) => p.id === user.person_id)?.full_name}
                   </div>
                 </td>
@@ -263,7 +275,7 @@ export default function AdminUserList({
                           handleRoleChange(user.id, e.target.value as UserRole)
                         }
                         disabled={busy}
-                        className="o-nhap w-auto"
+                        className="o-nhap w-auto max-w-full"
                       >
                         <option value="admin">{roleLabels.admin}</option>
                         <option value="editor">{roleLabels.editor}</option>
@@ -288,7 +300,7 @@ export default function AdminUserList({
                           : "Nhấn để mở khóa"
                     }
                   >
-                    {user.is_active ? "Đã duyệt" : "Đã khóa"}
+                    {user.is_active ? "Hoạt động" : "Đã khóa"}
                     {!self && (
                       <span className="sr-only">
                         {user.is_active ? " · Khóa " : " · Mở khóa "}
@@ -336,11 +348,16 @@ export default function AdminUserList({
       {isCreateModalOpen && (
         <HopThoai
           ten="Tạo tài khoản"
-          dong={() => setIsCreateModalOpen(false)}
+          dong={closeCreate}
           ban={isCreating}
         >
-          <form onSubmit={handleCreateUser} className="wrap-anywhere">
-            <div className="space-y-4">
+          <form
+            method="post"
+            ref={createForm}
+            onSubmit={handleCreateUser}
+            className="wrap-anywhere"
+          >
+            <fieldset disabled={isCreating} className="space-y-4">
               <div>
                 <label htmlFor="account-email" className="nhan">
                   Địa chỉ thư điện tử <span className="text-(--son)">*</span>
@@ -363,6 +380,7 @@ export default function AdminUserList({
                   type="password"
                   id="account-password"
                   name="password"
+                  autoComplete="new-password"
                   required
                   minLength={6}
                   className="o-nhap"
@@ -396,23 +414,23 @@ export default function AdminUserList({
                   className="o-nhap"
                   defaultValue="true"
                 >
-                  <option value="true">Đã duyệt</option>
+                  <option value="true">Hoạt động</option>
                   <option value="false">Đã khóa</option>
                 </select>
               </div>
-            </div>
+            </fieldset>
 
             <div className="hang-nut">
               <button
                 type="button"
                 disabled={isCreating}
-                onClick={() => setIsCreateModalOpen(false)}
+                onClick={closeCreate}
                 className="nut"
               >
                 Hủy
               </button>
               <button type="submit" disabled={isCreating} className="nut chinh">
-                {isCreating ? "Đang tạo..." : "Tạo tài khoản"}
+                {isCreating ? "Đang tạo…" : "Tạo tài khoản"}
               </button>
             </div>
             {bao}

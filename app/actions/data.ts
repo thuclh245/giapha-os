@@ -74,7 +74,7 @@ interface BackupPayload {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function isUuid(value: string | null | undefined) {
   return typeof value === "string" && UUID_REGEX.test(value);
@@ -240,21 +240,23 @@ export async function exportData(
 
   // Fetch ALL rows using pagination to avoid the 1000-row Supabase limit.
   const fetchAll = async (table: string, selectCols: string, orderBy: string) => {
-    let allData: unknown[] = [];
-    let from = 0;
+    const allData: unknown[] = [];
+    let total: number | null = null;
     const step = 1000;
     while (true) {
+      const from = allData.length;
       const query = supabase
         .from(table)
-        .select(selectCols)
+        .select(selectCols, { count: "exact" })
         .order(orderBy, { ascending: true });
       if (orderBy !== "person_id") query.order("id");
-      const { data, error } = await query.range(from, from + step - 1);
+      const { data, error, count } = await query.range(from, from + step - 1);
       if (error) throw error;
-      if (!data || data.length === 0) break;
-      allData = allData.concat(data as unknown[]);
-      if (data.length < step) break;
-      from += step;
+      total ??= count;
+      if (!data || count !== total || (!data.length && from < (total ?? 0)))
+        throw new Error("Không tải đủ dữ liệu.");
+      allData.push(...data);
+      if (total == null ? data.length < step : allData.length >= total) break;
     }
     return allData;
   };
@@ -293,6 +295,14 @@ export async function exportData(
         (error instanceof Error ? error.message : "Không rõ nguyên nhân"),
     };
   }
+
+  // Có người vừa thêm giữa hai lần đọc thì tệp sẽ thiếu, không phục hồi được.
+  const co = new Set((allPersons as PersonExport[]).map((p) => p.id));
+  if (
+    (allRels as RelationshipExport[]).some((r) => !co.has(r.person_a) || !co.has(r.person_b)) ||
+    (allPrivateDetails as PersonDetailsPrivateExport[]).some((d) => !co.has(d.person_id))
+  )
+    return { error: "Gia phả vừa thay đổi. Hãy bấm lại." };
 
   let exportPersons = (allPersons ?? []) as PersonExport[];
   let exportRels = (allRels ?? []) as RelationshipExport[];
@@ -366,7 +376,8 @@ export async function exportData(
 
 // ─── Import ───────────────────────────────────────────────────────────────────
 
-export async function importData(importPayload: ImportPayload) {
+/** suyThuTu: tệp GEDCOM không có con thứ nên phải suy. Tệp sao lưu thì giữ nguyên. */
+export async function importData(importPayload: ImportPayload, suyThuTu = false) {
   const profile = await getProfile();
   if (profile?.role !== "admin" || !profile.is_active) {
     return { error: "Từ chối truy cập. Chỉ admin mới có quyền này." };
@@ -407,8 +418,9 @@ export async function importData(importPayload: ImportPayload) {
 
   const normalized = remapImportPayloadIds(importPayload);
   const payload = {
-    persons: inferBirthOrdersFromRelationshipOrder(
-      normalized.persons, normalized.relationships,
+    persons: (suyThuTu
+      ? inferBirthOrdersFromRelationshipOrder(normalized.persons, normalized.relationships)
+      : normalized.persons
     ).map(sanitizePerson),
     relationships: normalized.relationships.map(sanitizeRelationship),
     person_details_private: normalized.person_details_private.map(
@@ -419,7 +431,7 @@ export async function importData(importPayload: ImportPayload) {
   };
   const { data: imported, error } = await supabase.rpc("import_gia_pha", { payload });
   if (error?.code === "PGRST202") {
-    return { error: "Chưa thể phục hồi. Dữ liệu vẫn nguyên. Nhờ người quản lý chạy tệp docs/migrations/20261223_import_gia_pha.sql." };
+    return { error: "Chưa thể phục hồi. Dữ liệu vẫn nguyên. Hãy nhờ người phụ trách kỹ thuật kiểm tra." };
   }
   if (error || !imported) {
     return { error: "Chưa xác nhận được kết quả phục hồi. Hãy kiểm tra dữ liệu và tệp sao lưu trước khi thử lại." };

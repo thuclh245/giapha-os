@@ -2,9 +2,9 @@ import { row } from "./du-lieu.mjs";
 import { check } from "./rest.mjs";
 
 function chi(note) {
-  const head = note?.match(/Người đứng đầu Chi\s*(\d+)/i);
+  const head = note?.match(/Người đứng đầu Chi\s*(\d{1,2})(?!\d)/i);
   const branch = note?.match(
-    /(?:\bChi\s*(?:thứ\s*)?|Người đứng đầu\s*Chi\s*)(?:[:#]\s*)?(\d+)/i,
+    /(?:\bChi\s*(?:thứ\s*)?|Người đứng đầu\s*Chi\s*)(?:[:#]\s*)?(\d{1,2})(?!\d)/i,
   );
   return head
     ? "Người đứng đầu Chi " + head[1]

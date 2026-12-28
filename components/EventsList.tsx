@@ -1,11 +1,20 @@
 "use client";
-import { tranhLichTV } from "./trinh-chieu/lich/LichTV";
-import { Fragment, useMemo, useRef, useState } from "react";
+import { tranhNgay } from "./lich/tranh-nen";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useUser } from "./UserProvider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { tinhTrang } from "@/utils/deceased";
-import { CalendarDays, Cake, Flag, Flower, PenLine } from "lucide-react";
+import {
+  CalendarDays,
+  Cake,
+  Flag,
+  Flower,
+  Flower2,
+  PenLine,
+  ArrowLeft,
+  ArrowRight,
+} from "lucide-react";
 import { useMemberListView } from "@/context/MemberListContext";
 import CustomEventModal from "./modal/CustomEventModal";
 import { getZodiacSign } from "@/utils/dateHelpers";
@@ -47,14 +56,12 @@ const week = [
 const full = (date: Date) =>
   week[(date.getDay() + 6) % 7] + ", " + solarText(date);
 const title = (v: Viec) => ("person" in v ? labels[v.loai] + " " : "") + v.ten;
+function lunarLabel(date: Date) {
+  const am = lunarOf(date);
+  return `${am.day}/${am.month}${am.leap ? " nhuận" : ""} âm lịch`;
+}
 function Icon({ type }: { type: LoaiViec }) {
-  if (type === "gio")
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden>
-        <path d="M4 15h16l-2 6H6z M9 15 7 7m5 8V6m3 9 2-8M12 3q-2-1 0-2" />
-      </svg>
-    );
-  const Glyph = type === "rieng" ? Flag : type === "sinh" ? Cake : Flower;
+  const Glyph = { gio: Flower2, rieng: Flag, sinh: Cake, le: Flower }[type];
   return <Glyph aria-hidden />;
 }
 export default function EventsList({
@@ -68,6 +75,12 @@ export default function EventsList({
   const annual = useRef<HTMLDialogElement>(null);
   const jumper = useRef<HTMLDetailsElement>(null);
   const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    if (!opened) return;
+    const close = () => annual.current?.close();
+    window.addEventListener("popstate", close);
+    return () => window.removeEventListener("popstate", close);
+  }, [opened]);
   const [locMo, moLoc] = useState(false);
   const today = useToday(initial);
   const [picked, pick] = useState<string | null>(null);
@@ -85,8 +98,8 @@ export default function EventsList({
   const router = useRouter();
   const detail = useRef<HTMLElement>(null);
   const events = useMemo(() => {
-    return (d: Date, include = deceased) =>
-      viecTrongNgay(d, persons, customEvents, include).filter(
+    return (d: Date) =>
+      viecTrongNgay(d, persons, customEvents, deceased).filter(
         (v) => !filter || v.loai === filter,
       );
   }, [persons, customEvents, filter, deceased]);
@@ -105,7 +118,7 @@ export default function EventsList({
         congNgay(first, n),
       )
         .filter((d) => (past ? d < from : d >= from))
-        .flatMap((d) => events(d, past || undefined).map((v) => ({ v, d })));
+        .flatMap((d) => events(d).map((v) => ({ v, d })));
       return { first, rows };
     });
   }, [events, today, opened, past]);
@@ -117,9 +130,7 @@ export default function EventsList({
       5,
       Math.ceil((offset + new Date(year, month + 1, 0).getDate()) / 7),
     ) * 7;
-  function jump(v: Viec, d: Date) {
-    if (v.loai === "sinh" && tinhTrang(v.person, now.getFullYear()) === "mat")
-      setDeceased(true);
+  function jump(d: Date) {
     annual.current?.close();
     choose(d, true);
   }
@@ -136,13 +147,14 @@ export default function EventsList({
         parseDay(today),
         persons,
         customEvents,
-        366,
+        400,
         filter ? [filter] : undefined,
         deceased,
       ).slice(0, 8),
     [today, persons, customEvents, filter, deceased],
   );
   const current = events(date);
+  const holiday = viecTrongNgay(date).find((v) => v.loai === "le");
   return (
     <main className={s.root}>
       <h1 className="sr-only">Lịch họ</h1>
@@ -206,7 +218,7 @@ export default function EventsList({
               aria-label="Tháng trước"
               onClick={() => choose(new Date(year, month - 1, 1))}
             >
-              ←
+              <ArrowLeft aria-hidden size={28} strokeWidth={2.25} />
             </button>
             <details
               className={s.jump}
@@ -233,17 +245,19 @@ export default function EventsList({
                   <button
                     className="nut"
                     aria-label="Năm trước"
+                    disabled={shownYear <= 1000}
                     onClick={() => setShownYear((y) => y - 1)}
                   >
-                    ←
+                    <ArrowLeft aria-hidden size={28} strokeWidth={2.25} />
                   </button>
                   <strong className="so">{shownYear}</strong>
                   <button
                     className="nut"
                     aria-label="Năm sau"
+                    disabled={shownYear >= 9999}
                     onClick={() => setShownYear((y) => y + 1)}
                   >
-                    →
+                    <ArrowRight aria-hidden size={28} strokeWidth={2.25} />
                   </button>
                 </p>
                 {Array.from({ length: 12 }, (_, i) => (
@@ -267,7 +281,7 @@ export default function EventsList({
               aria-label="Tháng sau"
               onClick={() => choose(new Date(year, month + 1, 1))}
             >
-              →
+              <ArrowRight aria-hidden size={28} strokeWidth={2.25} />
             </button>
           </div>
           <div className={s.phai}>
@@ -279,6 +293,7 @@ export default function EventsList({
             <button
               className="nut"
               onClick={() => {
+                history.pushState({ caNam: true }, "", location.href);
                 setOpened(true);
                 annual.current?.showModal();
               }}
@@ -290,7 +305,8 @@ export default function EventsList({
         <div
           className={s.grid}
           style={{
-            gridTemplateRows: "auto repeat(" + count / 7 + ", minmax(0,1fr))",
+            gridTemplateRows:
+              "auto repeat(" + count / 7 + ", minmax(min-content,1fr))",
           }}
         >
           {week.map((w, i) => (
@@ -324,10 +340,11 @@ export default function EventsList({
                     ArrowUp: -7,
                     ArrowDown: 7,
                   }[e.key];
+                  if (e.altKey || e.ctrlKey || e.metaKey) return;
                   if (e.key === "Enter") {
                     e.preventDefault();
                     choose(d);
-                    if (user) edit(null);
+                    if (user && !e.repeat) edit(null);
                   } else if (move) {
                     e.preventDefault();
                     const grid = e.currentTarget.parentElement;
@@ -377,7 +394,7 @@ export default function EventsList({
           <header
             style={
               {
-                "--anh": `url(${tranhLichTV(date.getDate(), date.getMonth() + 1, current.find((v) => v.loai === "le")?.ten)})`,
+                "--anh": `url(${tranhNgay(date, holiday?.ten)})`,
               } as React.CSSProperties
             }
           >
@@ -410,7 +427,7 @@ export default function EventsList({
                         v.ten
                       ) : (
                         <button
-                          className="text-left hover:underline"
+                          className="min-h-12 text-left text-(--son) underline underline-offset-4"
                           onClick={() =>
                             v.loai === "rieng"
                               ? edit(customEvents.find((e) => e.id === v.id))
@@ -455,7 +472,7 @@ export default function EventsList({
                 <button
                   key={i}
                   data-kind={v.loai}
-                  onClick={() => choose(v.date)}
+                  onClick={() => choose(v.date, true)}
                 >
                   <b>
                     {v.date.getDate()}
@@ -463,7 +480,7 @@ export default function EventsList({
                   </b>
                   <span>
                     <strong>{title(v)}</strong>
-                    {lunarOf(v.date).day}/{lunarOf(v.date).month} âm lịch
+                    {lunarLabel(v.date)}
                     {"person" in v && branches[v.person.id]
                       ? " · Chi " + branches[v.person.id]
                       : ""}
@@ -479,27 +496,26 @@ export default function EventsList({
         className={s.sap}
         ref={annual}
         aria-label="Xem cả năm"
-        onClose={() => setOpened(false)}
+        onClose={() => {
+          setOpened(false);
+          if (history.state?.caNam) history.back();
+        }}
       >
         <div className={s.bar}>
           <h2>{past ? "12 tháng đã qua" : "12 tháng tới"}</h2>
           <button className="nut" onClick={() => setPast(!past)}>
-            {past ? "Xem 12 tháng tới" : "Xem đã qua"}
+            {past ? "12 tháng tới" : "12 tháng qua"}
           </button>
           <button className="nut" onClick={() => annual.current?.close()}>
             Đóng
           </button>
         </div>
         {nearest && (
-          <button
-            className={s.nearest}
-            onClick={() => jump(nearest.v, nearest.d)}
-          >
+          <button className={s.nearest} onClick={() => jump(nearest.d)}>
             <b className="so">{solarText(nearest.d).slice(0, 5)}</b>
             <span>
               <strong>{title(nearest.v)}</strong>
-              {full(nearest.d).split(",")[0]}, âm lịch {lunarOf(nearest.d).day}/
-              {lunarOf(nearest.d).month}
+              {full(nearest.d).split(",")[0]}, {lunarLabel(nearest.d)}
             </span>
             <em>
               {countdown(
@@ -520,17 +536,14 @@ export default function EventsList({
                   key={i}
                   data-kind={v.loai}
                   title={title(v)}
-                  onClick={() => jump(v, d)}
+                  onClick={() => jump(d)}
                 >
                   <b className="so">{d.getDate()}</b>
                   <span>{title(v)}</span>
                 </button>
               ))}
               {rows.length > 5 && (
-                <button
-                  className={s.more}
-                  onClick={() => jump(rows[4].v, rows[4].d)}
-                >
+                <button className={s.more} onClick={() => jump(rows[4].d)}>
                   Còn {rows.length - 4} việc, xem trên lịch
                 </button>
               )}
@@ -542,10 +555,13 @@ export default function EventsList({
         <CustomEventModal
           eventToEdit={editing}
           selected={selected}
-          onClose={() => edit(undefined)}
+          onClose={() => {
+            edit(undefined);
+            if (history.state?.ghiViec) history.back();
+          }}
           onSuccess={(day) => {
             if (day) {
-              pick(day);
+              pick(day === today ? null : day);
               setFilter("");
             }
             router.refresh();

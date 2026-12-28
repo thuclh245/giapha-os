@@ -76,23 +76,34 @@ export function exportToGedcom(data: {
     const pB = personMap.get(marriage.person_b);
     if (!pA || !pB || !pA.id || !pB.id) continue;
 
+    const aFirst = pA.gender === "male" || pB.gender === "female" ||
+      (pA.gender !== "female" && pB.gender !== "male");
     const fam = {
       id: `F${familyCounter++}`,
-      husb: pA.gender === "male" ? pA.id : pB.gender === "male" ? pB.id : pA.id,
-      wife:
-        pA.gender === "female" ? pA.id : pB.gender === "female" ? pB.id : pB.id,
+      husb: aFirst ? pA.id : pB.id,
+      wife: aFirst ? pB.id : pA.id,
       children: [] as string[],
     };
     families.push(fam);
   }
 
-  // Assign children to families
+  // Chỉ ghép vào cặp vợ chồng khi hồ sơ ghi cả hai là cha mẹ của con.
+  const parents = new Map<string, Set<string>>();
+  for (const { person_a, person_b } of childrenRels) {
+    if (!person_a || !person_b) continue;
+    if (!parents.has(person_b)) parents.set(person_b, new Set());
+    parents.get(person_b)!.add(person_a);
+  }
   for (const childRel of childrenRels) {
     const parentId = childRel.person_a;
     const childId = childRel.person_b;
     if (!parentId || !childId) continue;
 
-    let fam = families.find((f) => f.husb === parentId || f.wife === parentId);
+    const known = parents.get(childId)!;
+    let fam = families.find((f) =>
+      (f.husb === parentId && (!f.wife || known.has(f.wife))) ||
+      (f.wife === parentId && (!f.husb || known.has(f.husb))),
+    );
 
     if (!fam) {
       const pP = personMap.get(parentId);
@@ -140,7 +151,7 @@ export function exportToGedcom(data: {
 
     // Name
     if (person.full_name) {
-      const parts = person.full_name.trim().split(" ");
+      const parts = person.full_name.trim().split(/\s+/);
       const lastName = parts.length > 1 ? parts.pop() : "";
       const firstName = parts.join(" ");
       gedcom += `1 NAME ${firstName} /${lastName}/\n`;

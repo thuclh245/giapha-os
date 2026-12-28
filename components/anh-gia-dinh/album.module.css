@@ -11,6 +11,7 @@
   gap: 0.6rem;
 }
 .bar button {
+  min-height: 3rem;
   font-size: var(--chu-nho);
   padding: 0.55rem 1rem;
 }
@@ -26,10 +27,8 @@
   break-after: avoid;
   margin-bottom: 1.4rem;
   padding-top: 1rem;
-  border-top: 1px solid color-mix(in srgb, var(--tertiary) 45%, var(--border));
-}
-.book h2:global(.so) {
-  font-family: var(--sans);
+  border-top: 1px solid var(--lua-vien);
+  color: var(--son);
 }
 .book button {
   display: block;
@@ -136,7 +135,7 @@
 }
 .album,
 .empty {
-  background: color-mix(in srgb, var(--tertiary) 13%, var(--neutral));
+  background: var(--lua-nen);
 }
 .album h1,
 .empty h1 {
@@ -154,7 +153,7 @@
 }
 @media (max-width: 900px) {
   .empty {
-    background: color-mix(in srgb, var(--tertiary) 13%, var(--neutral));
+    background: var(--lua-nen);
     padding: 0 0 3rem;
     justify-content: flex-start;
   }

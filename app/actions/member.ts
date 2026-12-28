@@ -10,41 +10,40 @@ export async function deleteMemberProfile(memberId: string) {
 
   if (profile?.role !== "admin" && profile?.role !== "editor") {
     return {
-      error: "Từ chối truy cập. Chỉ Admin hoặc Editor mới có quyền xoá hồ sơ.",
+      error: "Bạn không có quyền xóa hồ sơ.",
     };
   }
 
-  // 2. Check for existing relationships
-  const { data: relationships, error: relationshipError } = await supabase
+  // Người còn con thì phải giữ lại, nếu không cả nhánh bên dưới bị rời khỏi cây.
+  const { data: children, error: childrenError } = await supabase
     .from("relationships")
     .select("id")
-    .or(`person_a.eq.${memberId},person_b.eq.${memberId}`)
+    .eq("person_a", memberId)
+    .in("type", ["biological_child", "adopted_child"])
     .limit(1);
 
-  if (relationshipError) {
-    console.error("Error checking relationships:", relationshipError);
+  if (childrenError) {
+    console.error("Error checking relationships:", childrenError);
     return { error: "Lỗi kiểm tra mối quan hệ gia đình." };
   }
 
-  if (relationships && relationships.length > 0) {
-    return {
-      error:
-        "Không thể xoá. Vui lòng xoá hết các mối quan hệ gia đình của người này trước.",
-    };
+  if (children.length > 0) {
+    return { error: "Người này còn con trong gia phả nên chưa xóa được." };
   }
 
-  // 3. Delete the member
+  // Quan hệ với cha mẹ, vợ chồng được cơ sở dữ liệu gỡ theo hồ sơ.
   const { error: deleteError } = await supabase
     .from("persons")
     .delete()
-    .eq("id", memberId);
+    .eq("id", memberId)
+    .select("id")
+    .single();
 
   if (deleteError) {
     console.error("Error deleting person:", deleteError);
-    return { error: "Đã xảy ra lỗi khi xoá hồ sơ." };
+    return { error: "Chưa xóa được hồ sơ. Hãy thử lại." };
   }
 
-  // 4. Revalidate and redirect
   revalidatePath("/dashboard/members");
   redirect("/dashboard/members");
 }

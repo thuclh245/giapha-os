@@ -3,13 +3,13 @@
 import Link from "next/link";
 import ThongBao from "@/components/chung/ThongBao";
 
-export default function ErrorPage({ reset }: { reset: () => void }) {
+export default function ErrorPage({ retry }: { retry: () => void }) {
   return (
     <ThongBao ten="Trang chưa mở được" tranh="ngoai">
-      <button className="nut chinh" onClick={reset}>
+      <button className="nut chinh" onClick={retry}>
         Thử lại
       </button>
-      <Link className="nut" href="/">
+      <Link className="nut" href="/dashboard">
         Về trang chủ
       </Link>
     </ThongBao>

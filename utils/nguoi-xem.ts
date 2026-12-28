@@ -3,7 +3,10 @@ import type { Person, Relationship } from "@/types";
 /** Bỏ riêng cụm "Con nuôi" khỏi ghi chú, giữ phần còn lại. */
 function boConNuoi(note: string) {
   return note
-    .replace(/[\s(,;.–-]*con nuôi[\s),;.–-]*/gi, " ")
+    .replace(/[^.;\n]*(?:cha|bố|mẹ)\s+nuôi\s*(?:là|:|của|tên|ông|bà)[^.;\n]*[.;]?/giu, " ")
+    .replace(/[^.;\n]*(?:[Cc]ha|[Bb]ố|[Mm]ẹ)\s+nuôi\s+\p{Lu}[^.;\n]*[.;]?/gu, " ")
+    .replace(/[^.;\n]*nhận\s+nuôi[^.;\n]*[.;]?/giu, " ")
+    .replace(/[\s(,;.–-]*con\s+nuôi[\s),;.–-]*/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -19,15 +22,16 @@ export function choNguoiXem<
 ): { persons: P[]; relationships: R[] } {
   if (canEdit) return { persons, relationships };
   return {
-    persons: persons.map((p) =>
-      p.note && /con nuôi/i.test(p.note)
-        ? { ...p, note: boConNuoi(p.note) }
-        : p,
-    ),
+    persons: persons.map((p) => {
+      const note = p.note?.normalize("NFC");
+      return note && /(?:con|cha|bố|mẹ|nhận)\s+nuôi/i.test(note)
+        ? { ...p, note: boConNuoi(note) }
+        : p;
+    }),
     relationships: relationships.map((r) => ({
       ...r,
       type: r.type === "adopted_child" ? ("biological_child" as const) : r.type,
-      ...(r.note && /nuôi/i.test(r.note) ? { note: null } : null),
+      ...(r.note && /nuôi/i.test(r.note.normalize("NFC")) ? { note: null } : null),
     })),
   };
 }

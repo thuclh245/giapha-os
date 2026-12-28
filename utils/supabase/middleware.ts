@@ -1,6 +1,7 @@
 import { tiep } from "../tiep";
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient, type SetAllCookies } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
+import { loiXacThucTamThoi } from "./server";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY;
@@ -16,25 +17,31 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.next({ request });
   }
 
-  let supabaseResponse = NextResponse.next({
-    request,
-  });
+  // Giữ cả cookie và chỉ thị chống lưu đệm khi chuyển hướng sau khi làm mới phiên.
+  const changes: Parameters<SetAllCookies>[0] = [];
+  const headers = new Headers();
+  function respond(url?: URL) {
+    const response = url
+      ? NextResponse.redirect(url, { headers })
+      : NextResponse.next({ request, headers });
+    for (const { name, value, options } of changes)
+      response.cookies.set(name, value, options);
+    return response;
+  }
 
   const supabase = createServerClient(supabaseUrl!, supabaseKey!, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) =>
-          request.cookies.set(name, value),
-        );
-        supabaseResponse = NextResponse.next({
-          request,
-        });
-        cookiesToSet.forEach(({ name, value, options }) =>
-          supabaseResponse.cookies.set(name, value, options),
-        );
+      setAll(cookiesToSet, responseHeaders) {
+        for (const { name, value, options } of cookiesToSet) {
+          if (options.maxAge === 0) request.cookies.delete(name);
+          else request.cookies.set(name, value);
+        }
+        changes.push(...cookiesToSet);
+        for (const [key, value] of Object.entries(responseHeaders))
+          headers.set(key, value);
       },
     },
   });
@@ -46,7 +53,12 @@ export async function updateSession(request: NextRequest) {
 
   const {
     data: { user },
+    error: authError,
   } = await supabase.auth.getUser();
+
+  // Server Action tự kiểm quyền. Không gửi lại POST sang trang đăng nhập.
+  if (request.method !== "GET" && request.method !== "HEAD") return respond();
+  if (loiXacThucTamThoi(authError)) return respond();
 
   const { pathname, searchParams, search } = request.nextUrl;
   if (
@@ -62,10 +74,12 @@ export async function updateSession(request: NextRequest) {
           .maybeSingle()
       : { data: null, error: null };
     if (error && ["PGRST205", "42P01"].includes(error.code))
-      return NextResponse.redirect(new URL("/setup", request.url));
+      return respond(new URL("/setup", request.url));
+    // Trang sẽ đọc lại hồ sơ và hiện màn hình thử lại nếu lỗi vẫn còn.
+    if (error) return respond();
     if (pathname === "/login") {
       if (data?.is_active)
-        return NextResponse.redirect(
+        return respond(
           new URL(tiep(searchParams.get("tiep")), request.url),
         );
     } else if (!data?.is_active) {
@@ -77,7 +91,7 @@ export async function updateSession(request: NextRequest) {
           id: member,
           memberModalId: member,
         }).toString();
-        return NextResponse.redirect(url);
+        return respond(url);
       }
       if (
         searchParams.has("chieu") ||
@@ -91,9 +105,9 @@ export async function updateSession(request: NextRequest) {
       ) {
         url.pathname = "/login";
         url.searchParams.set("tiep", tiep(pathname + search));
-        return NextResponse.redirect(url);
+        return respond(url);
       }
     }
   }
-  return supabaseResponse;
+  return respond();
 }

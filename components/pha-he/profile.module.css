@@ -59,9 +59,15 @@
 .actions a:hover {
   text-decoration: underline;
 }
+.back,
+.manage :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+}
 .back {
   background: var(--son);
-  color: var(--surface);
+  color: var(--lua-the);
   border-radius: 16px;
   padding: 0.6rem 1rem;
 }
@@ -78,8 +84,9 @@
 }
 .tabs button {
   padding: 0.5rem 0.2rem;
-  font: 600 clamp(1rem, 1.72cqw, 1.6rem)/1.3 var(--serif);
+  font: 600 clamp(1rem, 1.72cqw, 1.6rem)/1.3 var(--sans);
   border-bottom: 3px solid transparent;
+  min-height: 3rem;
   text-wrap: balance;
   font-variant-numeric: lining-nums proportional-nums;
 }
@@ -102,7 +109,7 @@
 }
 .memorial h2,
 .family h4 {
-  font: 600 var(--chu-3)/1.3 var(--serif);
+  font: 700 var(--chu-3)/1.3 var(--serif);
   font-variant-numeric: lining-nums proportional-nums;
   text-transform: none;
   letter-spacing: normal;
@@ -191,7 +198,6 @@
 .block {
   flex: 1;
   padding: 1rem 0.6rem;
-  scrollbar-width: thin;
 }
 .block[hidden] {
   display: none;
@@ -209,8 +215,8 @@
   padding: 0.55rem 0.75rem;
   color: var(--primary);
   border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--tertiary) 42%, var(--border));
-  background: color-mix(in srgb, var(--tertiary) 4%, var(--surface));
+  border: 1px solid var(--lua-vien);
+  background: var(--lua-the);
 }
 .manage :is(button, a):hover {
   border-color: var(--tertiary);
@@ -224,6 +230,13 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   row-gap: 1rem;
   align-items: center;
+}
+.row:not(:has([aria-current])) {
+  align-items: start;
+}
+.row > a {
+  min-height: 3rem;
+  align-content: center;
 }
 .row[data-cols="1"] {
   grid-template-columns: 1fr;
@@ -247,10 +260,10 @@
   color: var(--secondary);
 }
 .row strong[data-partner="male"] {
-  color: var(--chong);
+  color: #5f3208;
 }
 .row strong[data-partner="female"] {
-  color: var(--vo);
+  color: #87213f;
 }
 .row [aria-current] strong {
   font-size: clamp(1.45rem, 2.35cqw, 2.4rem);
@@ -326,7 +339,7 @@
     height: auto;
     min-height: calc(100svh - var(--cao-dau));
     padding: 0 4% 1rem;
-    background: color-mix(in srgb, var(--tertiary) 9%, var(--neutral));
+    background: var(--lua-nen);
   }
   .hero,
   .hero:has(img) {
@@ -372,7 +385,7 @@
   }
   .tabs {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     padding-inline: 0;
     gap: 0.5rem;
   }
@@ -392,9 +405,6 @@
   }
   .tree {
     padding: 0.25rem 0;
-  }
-  .row span {
-    font-size: max(14px, 0.9rem);
   }
 }
 @container (min-width: 1001px) {

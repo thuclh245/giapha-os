@@ -111,7 +111,8 @@ export function viewport(
   );
   let focus: Node | undefined,
     bestDistance = Infinity;
-  if (previous)
+  const switching = !!previous && previous.tree.photos !== tree.photos;
+  if (previous && !switching && !anchor)
     for (const n of tree.nodes) {
       const prior = oldNodes.get(n.group?.people[0].id);
       if (!prior || !n.group) continue;
@@ -123,7 +124,7 @@ export function viewport(
         bestDistance = distance;
       }
     }
-  const initial = camera(tree, f, focus);
+  const initial = camera(tree, f, focus, switching || !!anchor);
   const { fit } = initial;
   let { x, y, s } = initial;
   let free = false,
@@ -236,6 +237,12 @@ export function viewport(
     }
     raf = requestAnimationFrame(tick);
   }
+  function position(n: Node, r: Node["box"]["rows"][number]) {
+    return {
+      x: r.card ? n.x - n.box.w / 2 + r.left + r.card.width / 2 : n.x,
+      y: n.y + r.top + r.height / 2,
+    };
+  }
   function center(n: Node, index = 0) {
     const r = n.box.rows[index];
     s = Math.max(
@@ -243,9 +250,9 @@ export function viewport(
       Math.min(24 / r.font, (W - left - 24) / (r.card?.width ?? n.w)),
     );
     free = true;
-    x =
-      mid - s * (r.card ? n.x - n.box.w / 2 + r.left + r.card.width / 2 : n.x);
-    y = H / 2 - s * (n.y + r.top + r.height / 2);
+    const point = position(n, r);
+    x = mid - s * point.x;
+    y = H / 2 - s * point.y;
     schedule();
   }
   function home() {
@@ -341,7 +348,13 @@ export function viewport(
     view.addEventListener(
       event,
       (e) => {
-        if (!points.delete(e.pointerId) || points.size) return;
+        if (!points.delete(e.pointerId)) return;
+        if (points.size) {
+          // Không dùng vận tốc chụm hai ngón làm đà kéo một ngón.
+          vx = vy = 0;
+          last = e.timeStamp;
+          return;
+        }
         paint(shown);
         if (
           event !== "pointerup" ||
@@ -425,30 +438,31 @@ export function viewport(
     x = anchor.x - s * pinned.x;
     y = anchor.y - s * pinned.y;
     free = true;
-  } else if (previous && previous.tree.photos !== tree.photos) {
+  } else if (switching) {
     // Bật tắt ảnh không được làm cây nhảy: đang toàn cảnh thì vẫn toàn cảnh,
     // đang phóng to thì người ở giữa đứng yên, chữ giữ nguyên cỡ.
     const whole = camera(previous.tree, f, undefined, true).fit;
-    const old = (n?: Node) => n && oldNodes.get(n.group?.people[0].id);
-    const seen = (n?: Node) =>
-      !!n &&
-      Math.abs(previous.x + previous.s * n.x - mid) < W / 2 &&
-      Math.abs(previous.y + previous.s * (n.y + n.h / 2) - H / 2) < H / 2;
-    const still = seen(old(selected)) ? selected! : (focus ?? tree.root);
-    const prior = old(still);
-    if (previous.s <= whole * 1.03 || !prior)
-      ({ x, y, s } = camera(tree, f, undefined, true));
-    else {
-      s = Math.max(
-        fit,
-        (previous.s * prior.box.rows[0].font) / still.box.rows[0].font,
-      );
-      x = previous.x + previous.s * prior.x - s * still.x;
-      y =
-        previous.y +
-        previous.s * (prior.y + prior.h / 2) -
-        s * (still.y + still.h / 2);
-      free = true;
+    let nearest = Infinity;
+    for (const n of tree.nodes) {
+      const prior = oldNodes.get(n.group?.people[0].id);
+      if (!prior || previous.s <= whole * 1.03) continue;
+      for (const row of prior.box.rows) {
+        const from = position(prior, row);
+        const px = previous.x + previous.s * from.x;
+        const py = previous.y + previous.s * from.y;
+        const distance = (px - mid) ** 2 + (py - H / 2) ** 2;
+        if (distance >= nearest) continue;
+        const next = n.box.rows.find((r) =>
+          row.person ? r.person?.id === row.person.id : r.title === row.title,
+        );
+        if (!next) continue;
+        nearest = distance;
+        const to = position(n, next);
+        s = Math.max(fit, (previous.s * row.font) / next.font);
+        x = px - s * to.x;
+        y = py - s * to.y;
+        free = true;
+      }
     }
   } else if (selected)
     center(

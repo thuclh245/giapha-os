@@ -32,7 +32,9 @@ export default async function EditMemberPage({ params }: PageProps) {
     .eq("id", id)
     .single();
 
-  if (error || !person) {
+  if (error && error.code !== "PGRST116")
+    throw new Error("Không tải được hồ sơ.");
+  if (!person) {
     notFound();
   }
 
@@ -41,7 +43,7 @@ export default async function EditMemberPage({ params }: PageProps) {
   if (isAdmin) {
     const { data, error: privateError } = await supabase
       .from("person_details_private")
-      .select("*")
+      .select("phone_number,occupation,current_residence")
       .eq("person_id", id)
       .maybeSingle();
     // Không mở biểu mẫu với ô trống giả: bấm lưu sẽ xóa thông tin riêng đang có.

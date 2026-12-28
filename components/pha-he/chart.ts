@@ -29,7 +29,7 @@ function ancestors(founders: Person[]): Member[] {
 /** Cụ đầu chi đã có từ năm đời trở lên thì luôn có sen, dù hồ sơ chưa ghi. Không ghi gì vào dữ liệu. */
 export const isElder = (g: Group, heads: Group[]) =>
   g.generations >= 5 && heads.some((h) => h.people[0].id === g.people[0].id);
-// Chọn điểm ngắt có dòng dài nhất ngắn nhất. Từ quá dài thì nới thẻ.
+// Chọn điểm ngắt có dòng dài nhất ngắn nhất.
 function splitName(name: string, font: number, measure: Measure) {
   const words = name.trim().split(/\s+/);
   let lines = [words.join(" ")];
@@ -91,7 +91,7 @@ function layoutBox(
       card: split
         ? {
             lines: split.lines,
-            width: Math.max(168, Math.ceil(text) + 24),
+            width: 168,
             red,
           }
         : undefined,

@@ -1,4 +1,5 @@
 import MemberForm from "@/components/MemberForm";
+import { giaPha } from "@/utils/gia-pha";
 import { getProfile } from "@/utils/supabase/queries";
 import TrangViec from "@/components/chung/TrangViec";
 export default async function NewMemberPage() {
@@ -18,6 +19,7 @@ export default async function NewMemberPage() {
     );
   }
 
+  const { persons, relationships } = await giaPha(true);
   return (
     <TrangViec
       hep
@@ -25,7 +27,7 @@ export default async function NewMemberPage() {
       ve={["/dashboard/members", "Về cây gia phả"]}
     >
       <div className="the-lua">
-        <MemberForm isAdmin={isAdmin} />
+        <MemberForm isAdmin={isAdmin} giaPha={{ persons, relationships }} />
       </div>
     </TrangViec>
   );

@@ -3,8 +3,7 @@
 import { Person, Relationship } from "@/types";
 import { buildAdjacencyLists, getFilteredTreeData } from "@/utils/treeHelpers";
 import * as d3 from "d3";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AVATAR_VERSION } from "./DefaultAvatar";
+import { useEffect, useMemo, useRef } from "react";
 
 export interface BubbleMapTreeProps {
   personsMap: Map<string, Person>;
@@ -35,7 +34,7 @@ export default function BubbleMapTree({
 }: BubbleMapTreeProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const errorRef = useRef<HTMLSpanElement>(null);
   // const { showAvatar } = useMemberListView();
 
   const adj = useMemo(
@@ -110,9 +109,20 @@ export default function BubbleMapTree({
   useEffect(() => {
     if (!svgRef.current || !containerRef.current) return;
 
+    const container = containerRef.current;
+    const error = errorRef.current!;
+    const svg = d3.select(svgRef.current);
+    let simulation: d3.Simulation<GraphNode, GraphLink> | undefined;
+    function dispose() {
+      simulation?.stop();
+      svg.interrupt().on(".zoom", null);
+      svg.selectAll("*").remove();
+    }
+    error.hidden = true;
+    container.hidden = false;
     try {
-      const width = containerRef.current.clientWidth;
-      const height = containerRef.current.clientHeight;
+      const width = container.clientWidth;
+      const height = container.clientHeight;
 
       // Pin root nodes to the center
       const rootNodes = nodes.filter((n) => n.isRoot);
@@ -126,11 +136,9 @@ export default function BubbleMapTree({
         });
       }
 
-      const svg = d3
-        .select(svgRef.current)
+      svg
         .attr("viewBox", [0, 0, width, height])
         .style("cursor", "grab");
-      svg.selectAll("*").remove(); // Clear previous render
 
       const g = svg.append("g");
 
@@ -176,8 +184,9 @@ export default function BubbleMapTree({
       );
 
       // Force simulation
-      const simulation = d3
-        .forceSimulation<GraphNode>(nodes)
+      const engine = d3.forceSimulation<GraphNode>(nodes);
+      simulation = engine;
+      engine
         .force(
           "link",
           d3
@@ -215,7 +224,7 @@ export default function BubbleMapTree({
           d3
             .drag<SVGGElement, GraphNode>()
             .on("start", (event, d) => {
-              if (!event.active) simulation.alphaTarget(0.3).restart();
+              if (!event.active) engine.alphaTarget(0.3).restart();
               d.fx = d.x;
               d.fy = d.y;
               svg.style("cursor", "grabbing");
@@ -225,7 +234,7 @@ export default function BubbleMapTree({
               d.fy = event.y;
             })
             .on("end", (event, d) => {
-              if (!event.active) simulation.alphaTarget(0);
+              if (!event.active) engine.alphaTarget(0);
               if (!d.isRoot) {
                 d.fx = null;
                 d.fy = null;
@@ -284,8 +293,8 @@ export default function BubbleMapTree({
                 "href",
                 person.avatar_url ||
                 (person.gender === "male"
-                  ? `/avatar/${AVATAR_VERSION}/male.svg`
-                  : `/avatar/${AVATAR_VERSION}/female.svg`),
+                  ? "/giao-dien/danh-sach/trong-nam.webp"
+                  : "/giao-dien/danh-sach/trong-nu.webp"),
               );
           });
         });
@@ -304,7 +313,7 @@ export default function BubbleMapTree({
           d.people.map((p) => p.full_name.split(" ").pop()).join(" & "),
         );
 
-      simulation.on("tick", () => {
+      engine.on("tick", () => {
         link
           .attr("x1", (d) => (d.source as GraphNode).x!)
           .attr("y1", (d) => (d.source as GraphNode).y!)
@@ -314,24 +323,14 @@ export default function BubbleMapTree({
         node.attr("transform", (d) => `translate(${d.x},${d.y})`);
       });
 
-      return () => {
-        simulation.stop();
-      };
+      return dispose;
     } catch (err) {
       console.error("D3 rendering error:", err);
-      setError(err instanceof Error ? err : new Error("Unknown error"));
+      dispose();
+      container.hidden = true;
+      error.hidden = false;
     }
   }, [nodes, links]);
-
-  if (error) {
-    return (
-      <div className="absolute inset-0 overflow-hidden bg-stone-50 rounded-2xl border border-stone-200/60 shadow-inner flex items-center justify-center p-4 text-center">
-        <span className="text-stone-500">
-          Tính năng này không được hỗ trợ trên trình duyệt của bạn ({error.message}). Vui lòng cập nhật hoặc sử dụng trình duyệt khác.
-        </span>
-      </div>
-    );
-  }
 
   return (
     <div className="absolute inset-0 overflow-hidden bg-stone-50 rounded-2xl border border-stone-200/60 shadow-inner">
@@ -340,6 +339,9 @@ export default function BubbleMapTree({
         className="absolute top-4 left-4 z-50"
       ></div>
 
+      <span ref={errorRef} hidden role="alert" className="text-stone-500">
+        Tính năng này không được hỗ trợ trên trình duyệt của bạn. Vui lòng cập nhật hoặc sử dụng trình duyệt khác.
+      </span>
       <div ref={containerRef} className="w-full h-full">
         <svg ref={svgRef} className="w-full h-full block" />
       </div>

@@ -26,15 +26,22 @@ export default async function MemberDetailPage({ params }: PageProps) {
   const person = shown.persons.find((p) => p.id === id);
   if (!person) notFound();
   const supabase = await getSupabase();
-  // Fetch Private Data if Admin
   let privateData = null;
-  if (isAdmin) {
-    const { data } = await supabase
-      .from("person_details_private")
-      .select("*")
-      .eq("person_id", id)
-      .single();
-    privateData = data;
+  if (isAdmin || profile.person_id === id) {
+    // Bảng riêng chỉ mở cho quản trị viên. Chính chủ đọc qua hàm riêng của mình.
+    const { data, error } = isAdmin
+      ? await supabase
+          .from("person_details_private")
+          .select("phone_number,occupation,current_residence")
+          .eq("person_id", id)
+          .maybeSingle()
+      : await supabase.rpc("ho_so_cua_toi");
+    if (error) throw new Error("Không tải được thông tin riêng.");
+    privateData = data && {
+      phone_number: data.phone_number,
+      occupation: data.occupation,
+      current_residence: data.current_residence,
+    };
   }
 
   return (

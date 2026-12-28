@@ -8,7 +8,8 @@ export default function NutTrinhChieu() {
       href="/dashboard/trinh-chieu"
       className="nut max-[1000px]:hidden!"
       title="Lịch và gia phả tự đổi nhau, dành cho tivi. Bấm Esc để thoát."
-      onClick={() => {
+      onClick={(e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
         document.documentElement.requestFullscreen?.().catch(() => {});
       }}
     >

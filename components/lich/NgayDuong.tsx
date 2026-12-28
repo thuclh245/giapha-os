@@ -36,7 +36,7 @@ export default function NgayDuong({ value, onChange, readOnly, field }: Props) {
           type="text"
           aria-label="Ngày dương lịch, ngày/tháng/năm"
           aria-invalid={!ok}
-          placeholder="dd/mm/yyyy"
+          placeholder="01/02/2027"
           required
           readOnly={readOnly}
           value={text}
@@ -79,7 +79,7 @@ export default function NgayDuong({ value, onChange, readOnly, field }: Props) {
           </div>
         )}
       </div>
-      {!ok && <p role="alert">Nhập ngày hợp lệ theo dd/mm/yyyy.</p>}
+      {!ok && <p role="alert">Nhập ngày hợp lệ, ví dụ 01/02/2027.</p>}
     </div>
   );
 }

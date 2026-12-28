@@ -1,4 +1,5 @@
 main.cua {
+  --nau: color-mix(in srgb, var(--tertiary) 35%, var(--primary));
   min-height: 100svh;
   display: grid;
   align-items: center;
@@ -61,14 +62,28 @@ main.cua {
   text-align: center;
   margin-top: 0.8rem;
 }
+.cho a,
 .phu :is(a, button) {
   display: inline-flex;
   align-items: center;
+  gap: 0.35em;
   min-height: 44px;
   color: var(--son);
   font-weight: 600;
-  text-decoration: underline;
   text-underline-offset: 0.3em;
+}
+.phu :is(a, button) {
+  color: var(--nau);
+  font-weight: 500;
+}
+.phu b {
+  color: var(--son);
+  font-weight: 700;
+}
+.cho a,
+.phu :is(a, b) {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
 }
 .cho {
   text-align: center;
@@ -87,6 +102,13 @@ main.cua {
   max-width: 80%;
   margin: 1rem auto;
   display: block;
+}
+@media (min-width: 861px) and (max-width: 1200px), (min-width: 861px) and (max-aspect-ratio: 6/5) {
+  main.cua {
+    background-image:
+      linear-gradient(90deg, transparent 20%, var(--lua-nen) calc(94% - 27rem)),
+      url(/giao-dien/dang-nhap/san.webp);
+  }
 }
 @media (max-width: 860px) {
   main.cua {
@@ -120,6 +142,7 @@ main.cua {
 }
 .cua input {
   width: 100%;
+  border-color: color-mix(in srgb, var(--tertiary) 55%, var(--secondary));
 }
 .pass {
   position: relative;
@@ -132,7 +155,8 @@ main.cua {
   bottom: 0;
   right: 0;
   width: 4rem;
-  color: var(--son);
+  color: var(--nau);
+  font-weight: 500;
 }
 .cua button,
 .cua a {

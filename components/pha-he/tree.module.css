@@ -77,8 +77,8 @@
   position: relative;
 }
 .tabs {
-  background: var(--neutral);
-  border: 1px solid var(--border);
+  background: var(--lua-nen);
+  border: 1px solid var(--lua-vien);
   border-radius: 16px;
   gap: 0;
   padding: 0.2rem;
@@ -92,30 +92,21 @@
   padding: 0.5rem 0.8rem;
   font-weight: 600;
 }
-.bar .tabs {
-  background: var(--lua-nen);
-  border-color: var(--lua-vien);
-}
 .bar button {
   min-height: 44px;
 }
 .bar .tabs [aria-pressed="true"] {
   background: var(--son);
-  color: var(--surface);
+  color: var(--lua-the);
 }
 .bar button:hover {
-  background: var(--giay-lich);
+  background: var(--lua-nen);
   color: var(--primary);
-}
-.actions [aria-pressed="true"],
-.tabs [aria-pressed="true"] {
-  background: var(--primary);
-  color: var(--surface);
 }
 .search div {
   z-index: 3;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--lua-the);
+  border: 1px solid var(--lua-vien);
   box-shadow: var(--shadow-hover);
   border-radius: 16px;
   gap: 0.5rem;
@@ -132,7 +123,7 @@
   top: 0.7rem;
 }
 .notice {
-  background: var(--surface);
+  background: var(--lua-the);
   white-space: normal;
   max-width: 50%;
   top: auto;
@@ -144,7 +135,7 @@
   right: 1rem;
 }
 .search input {
-  background: var(--surface);
+  background: var(--lua-the);
   border: 1px solid var(--secondary);
   border-radius: 16px;
   min-width: 0;
@@ -152,7 +143,7 @@
   padding: 0.6rem 1rem;
 }
 .search input {
-  border-color: var(--border);
+  border-color: var(--lua-vien);
   width: 100%;
 }
 .search div {
@@ -166,7 +157,7 @@
   padding: 0.5rem;
 }
 .search button:hover {
-  background: var(--neutral);
+  background: var(--lua-nen);
 }
 .directory {
   background: var(--lua-nen);
@@ -195,13 +186,13 @@
     padding-inline: 0.35rem;
   }
   .notice {
-    font-size: 0.875rem;
+    font-size: 1rem;
   }
 }
 .dialog {
   width: min(32rem, 92vw);
   color: var(--primary);
-  background: var(--surface);
+  background: var(--lua-the);
   border-radius: 24px;
   margin: auto;
   padding: 1.5rem;
@@ -219,7 +210,7 @@
 }
 .skip {
   z-index: 4;
-  background: var(--surface);
+  background: var(--lua-the);
   border-radius: 16px;
   padding: 0.5rem 1rem;
   position: absolute;
@@ -238,11 +229,11 @@
   display: flex;
 }
 .actions > button {
-  border: 1px solid var(--border);
-  background: var(--neutral);
+  border: 1px solid var(--lua-vien);
+  background: var(--lua-the);
 }
 .founderForm {
-  background: var(--surface);
+  background: var(--lua-the);
   width: min(30rem, 94vw);
   color: var(--primary);
   cursor: auto;
@@ -267,10 +258,6 @@
   font-weight: 600;
 }
 .founderForm input {
-  font: inherit;
-  border: 1px solid var(--secondary);
-  border-radius: 16px;
-  padding: 0.7rem 1rem;
   font-weight: 400;
 }
 .founderForm form > div {
@@ -291,22 +278,30 @@
   align-items: center;
 }
 .search section + section {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--lua-vien);
 }
 .search section button:last-child {
-  font-size: 0.875rem;
+  font-size: 1rem;
   border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--lua-the);
+  border: 1px solid var(--lua-vien);
 }
 .search section button:last-child {
   max-width: 8rem;
   font-weight: 600;
 }
+.search section b,
+.founderForm h2 {
+  font: 700 1rem/1.4 var(--serif);
+}
+.founderForm h2 {
+  font-size: 1.5rem;
+  color: var(--son);
+}
 .search section span {
   display: block;
   color: var(--secondary);
-  font-size: 0.875rem;
+  font-size: 1rem;
 }
 .bar {
   justify-content: flex-start;
@@ -660,13 +655,17 @@
     height: 48px;
   }
 }
-@media (max-width: 1100px) {
-  .tools .search div {
-    left: auto;
-    right: 0;
+@media (max-width: 900px) {
+  .labels {
+    width: 46px;
+  }
+  .labels aside {
+    left: 2px;
+    font-size: 11px;
+    padding: 4px;
   }
 }
-@media (max-width: 900px) {
+@media (max-width: 640px) {
   .tools {
     display: grid;
     grid-template-columns: auto auto minmax(0, 1fr);
@@ -690,14 +689,7 @@
   }
   .panel {
     max-width: calc(100vw - 8px);
-  }
-  .labels {
-    width: 46px;
-  }
-  .labels aside {
-    left: 2px;
-    font-size: 11px;
-    padding: 4px;
+    max-height: min(60dvh, 100dvh - var(--cao-dau) - 9rem);
   }
   .tools .search {
     position: static;
@@ -710,7 +702,7 @@
     right: auto;
   }
 }
-/* Điện thoại: nhãn nằm trên, mỗi hàng nút chia đều một dòng. */
+/* Nhãn ở trên, nút xuống dòng khi không đủ chỗ bấm. */
 @media (max-width: 560px) {
   .panel {
     width: calc(100vw - 8px);
@@ -726,13 +718,13 @@
     line-height: 36px;
   }
   .panel > div > div {
-    flex-wrap: nowrap;
+    justify-content: center;
   }
   .panel button {
     flex: 1 1 auto;
-    min-width: 0;
-    padding: 0 2px;
-    font-size: 15px;
+    min-width: 44px;
+    padding: 0 4px;
+    font-size: 1rem;
   }
 }
 .hall {
@@ -782,10 +774,11 @@
   transform: translateX(-50%);
   background: #fff5e3;
   color: #642718;
-  font-size: 14px;
+  font-size: 1rem;
   pointer-events: none;
 }
 .tools .search section button {
+  min-height: 44px;
   white-space: normal;
 }
 

@@ -11,6 +11,7 @@
 .hero p {
   margin-top: 0.5rem;
   max-width: 41vw;
+  text-wrap: balance;
   font-size: var(--chu-3);
 }
 .pair {
@@ -18,7 +19,7 @@
   grid-template-columns: 24% 52% 24%;
   align-items: center;
   padding: 1rem 4vw;
-  background: color-mix(in srgb, var(--tertiary) 13%, var(--neutral));
+  background: var(--lua-nen);
   border-top: 3px solid var(--tertiary);
 }
 .pick :global(.chan-dung) {
@@ -28,7 +29,11 @@
 }
 .name {
   display: block;
-  font-weight: 600;
+}
+.name,
+.answer strong {
+  font-family: var(--serif);
+  font-weight: 700;
 }
 .pick .name,
 .answer p {
@@ -58,6 +63,7 @@
   margin-top: 0.6rem;
 }
 .answer b {
+  font-weight: 700;
   color: var(--son);
 }
 .answer .why {
@@ -68,6 +74,7 @@
   text-wrap: balance;
 }
 .path {
+  overflow-wrap: anywhere;
   text-align: center;
 }
 .row,
@@ -92,7 +99,11 @@
   font-size: var(--chu-nho);
   color: var(--secondary);
 }
+.branch:only-child {
+  width: 100%;
+}
 .branch {
+  padding-inline: 0.25rem;
   width: 50%;
   position: relative;
 }
@@ -209,7 +220,7 @@
   }
 }
 .page {
-  background: color-mix(in srgb, var(--tertiary) 13%, var(--neutral));
+  background: var(--lua-nen);
 }
 .hero h1 {
   color: var(--son);

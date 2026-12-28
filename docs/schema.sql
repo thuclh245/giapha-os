@@ -186,7 +186,7 @@ CREATE TRIGGER tr_custom_events_updated_at BEFORE UPDATE ON public.custom_events
 -- Initialize 'avatars' bucket
 INSERT INTO storage.buckets (id, name, public) 
 VALUES ('avatars', 'avatars', true) 
-ON CONFLICT (id) DO UPDATE SET public = true;
+ON CONFLICT (id) DO NOTHING;
 
 -- 9. GALLERY MODULE
 -- ========================================================
@@ -225,6 +225,24 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authentic
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ROUTINES TO anon, authenticated, service_role;
 
+-- Không tự mở khóa hay tự chọn quản trị viên cho dữ liệu đã có.
+DO $$
+BEGIN
+ IF (EXISTS (SELECT FROM auth.users) OR EXISTS (SELECT FROM public.persons))
+    AND NOT EXISTS (SELECT FROM public.profiles p JOIN auth.users u ON u.id=p.id
+                    WHERE p.role='admin' AND p.is_active) THEN
+   RAISE EXCEPTION 'Chưa có quản trị viên hoạt động. Hãy kiểm tra tài khoản trước khi nâng cấp.';
+ END IF;
+ -- Bản nâng cấp tháng 3 dùng smallint, schema gốc dùng integer.
+ IF EXISTS (SELECT FROM pg_attribute WHERE attrelid='public.persons'::regclass
+            AND attname IN ('death_lunar_year','death_lunar_month','death_lunar_day')
+            AND atttypid='smallint'::regtype AND NOT attisdropped) THEN
+   ALTER TABLE public.persons ALTER death_lunar_year TYPE integer,
+     ALTER death_lunar_month TYPE integer, ALTER death_lunar_day TYPE integer;
+ END IF;
+END;
+$$;
+
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS person_id uuid REFERENCES public.persons ON DELETE SET NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS profiles_person_unique ON public.profiles(person_id) WHERE person_id IS NOT NULL;
 CREATE TABLE IF NOT EXISTS public.dang_ky(
@@ -235,10 +253,13 @@ CREATE TABLE IF NOT EXISTS public.dang_ky(
 ALTER TABLE public.dang_ky ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Admins can view all profiles" ON public.profiles;
 
-REVOKE ALL ON public.dang_ky FROM PUBLIC,anon,authenticated;
-GRANT SELECT ON public.dang_ky TO authenticated,anon;
-REVOKE INSERT,UPDATE,DELETE ON public.profiles FROM PUBLIC,anon,authenticated;
-REVOKE TRUNCATE ON public.profiles,public.persons,public.relationships,public.person_details_private,public.gallery_items,public.custom_events FROM PUBLIC,anon,authenticated;
+-- Schema cũ cấp ALL, gồm cả TRIGGER và TRUNCATE (ngoài phạm vi RLS).
+REVOKE ALL ON public.profiles,public.dang_ky,public.persons,public.relationships,
+ public.person_details_private,public.gallery_items,public.custom_events FROM PUBLIC,anon,authenticated;
+GRANT SELECT ON public.profiles,public.dang_ky TO authenticated;
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.persons,public.relationships,
+ public.person_details_private,public.gallery_items,public.custom_events TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.handle_updated_at() FROM PUBLIC,anon,authenticated,service_role;
 
 -- Giao dịch đổi quyền và đăng ký dùng chung khóa, kể cả khi xóa qua auth.users.
 CREATE OR REPLACE FUNCTION public.giu_admin_cuoi() RETURNS trigger
@@ -258,6 +279,26 @@ $$;
 DROP TRIGGER IF EXISTS tr_giu_admin_cuoi ON public.profiles;
 CREATE TRIGGER tr_giu_admin_cuoi BEFORE UPDATE OF role,is_active OR DELETE ON public.profiles
 FOR EACH ROW EXECUTE FUNCTION public.giu_admin_cuoi();
+
+-- Người còn con thì không xóa được, kể cả khi gọi thẳng. Phục hồi gỡ quan hệ trước nên không vướng.
+CREATE OR REPLACE FUNCTION public.giu_nguoi_con_con() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+ IF EXISTS(SELECT FROM public.relationships WHERE person_a=OLD.id AND type<>'marriage') THEN
+   RAISE EXCEPTION 'Người này còn con trong gia phả nên chưa xóa được';
+ END IF;
+ RETURN OLD;
+END;
+$$;
+DROP TRIGGER IF EXISTS tr_giu_nguoi_con_con ON public.persons;
+CREATE TRIGGER tr_giu_nguoi_con_con BEFORE DELETE ON public.persons
+FOR EACH ROW EXECUTE FUNCTION public.giu_nguoi_con_con();
+REVOKE EXECUTE ON FUNCTION public.giu_nguoi_con_con() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Chặn ngay ở kho ảnh: chỉ nhận ảnh thường, tối đa 10 MB. Ảnh đã có không đổi.
+UPDATE storage.buckets SET file_size_limit=10485760,
+ allowed_mime_types=ARRAY['image/jpeg','image/png','image/webp','image/gif','image/avif','image/heic','image/heif']
+ WHERE id IN ('avatars','gallery');
 
 CREATE OR REPLACE FUNCTION public.handle_new_user() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE
@@ -300,7 +341,7 @@ CREATE OR REPLACE FUNCTION public.is_thanh_vien() RETURNS boolean LANGUAGE sql S
  SELECT EXISTS(SELECT FROM public.profiles WHERE id=auth.uid() AND is_active)
 $$;
 DROP POLICY IF EXISTS "Users can view own profile" ON public.profiles;
-CREATE POLICY "Users can view own profile" ON public.profiles FOR SELECT USING (auth.uid() = id);
+CREATE POLICY "Users can view own profile" ON public.profiles FOR SELECT TO authenticated USING (auth.uid() = id);
 
 -- PERSONS POLICIES
 
@@ -433,6 +474,7 @@ BEGIN
     UPDATE public.profiles
     SET role = new_role::public.user_role_enum
     WHERE id = target_user_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Không còn hồ sơ tài khoản.'; END IF;
 END;
 $$;
 
@@ -454,6 +496,7 @@ BEGIN
     END IF;
 
     DELETE FROM auth.users WHERE id = target_user_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Không còn tài khoản.'; END IF;
 END;
 $$;
 
@@ -529,6 +572,7 @@ BEGIN
     UPDATE public.profiles
     SET is_active = new_status
     WHERE id = target_user_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Không còn hồ sơ tài khoản.'; END IF;
 END;
 $$;
 
@@ -538,9 +582,10 @@ CREATE OR REPLACE FUNCTION public.gia_pha_cong_khai() RETURNS jsonb LANGUAGE sql
  SELECT jsonb_build_object(
  'persons',coalesce((SELECT jsonb_agg(jsonb_build_object(
  'id',id,'full_name',full_name,'gender',gender,'birth_order',birth_order,'generation',generation,'is_in_law',is_in_law,
- 'is_deceased',is_deceased OR num_nonnulls(death_day,death_month,death_year,death_lunar_day,death_lunar_month,death_lunar_year)>0,
- 'note',coalesce('Người đứng đầu Chi '||substring(note from '(?i)Người đứng đầu Chi\s*([0-9]+)'),
- 'Chi '||substring(note from '(?i)(?:\mChi\s*(?:thứ\s*)?|Người đứng đầu\s*Chi\s*)(?:[:#]\s*)?([0-9]+)'))
+ 'is_deceased',is_deceased OR num_nonnulls(nullif(death_day,0),nullif(death_month,0),nullif(death_year,0),
+   nullif(death_lunar_day,0),nullif(death_lunar_month,0),nullif(death_lunar_year,0))>0,
+ 'note',coalesce('Người đứng đầu Chi '||substring(note from '(?i)Người đứng đầu Chi\s*([0-9]{1,2})(?![0-9])'),
+ 'Chi '||substring(note from '(?i)(?:\mChi\s*(?:thứ\s*)?|Người đứng đầu\s*Chi\s*)(?:[:#]\s*)?([0-9]{1,2})(?![0-9])'))
  )) FROM public.persons),'[]'),
  'relationships',coalesce((SELECT jsonb_agg(jsonb_build_object('id',id,'type',CASE WHEN type='adopted_child' THEN 'biological_child' ELSE type END,'person_a',person_a,'person_b',person_b)) FROM public.relationships),'[]'))
 $$;
@@ -548,6 +593,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.duyet_dang_ky(target_user_id uuid,target_person_id uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
+ PERFORM pg_advisory_xact_lock(261226);
  IF NOT public.is_admin() THEN RAISE EXCEPTION 'Không có quyền'; END IF;
  PERFORM FROM public.profiles WHERE id=target_user_id AND NOT is_active AND person_id IS NULL FOR UPDATE;
  IF NOT FOUND OR NOT EXISTS(SELECT FROM public.dang_ky WHERE user_id=target_user_id) THEN RAISE EXCEPTION 'Tài khoản không còn chờ'; END IF;
@@ -562,6 +608,7 @@ CREATE OR REPLACE FUNCTION public.them_va_duyet(target_user_id uuid,lien_quan_id
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE d public.dang_ky; gen int; pid uuid;
 BEGIN
+ PERFORM pg_advisory_xact_lock(261226);
  IF NOT public.is_admin() THEN RAISE EXCEPTION 'Không có quyền'; END IF;
  SELECT * INTO d FROM public.dang_ky WHERE user_id=target_user_id;
  IF NOT FOUND THEN RAISE EXCEPTION 'Tài khoản không còn chờ'; END IF;

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AdminUserData, Person, Relationship } from "@/types";
 import { giaDinh, khopDangKy } from "@/utils/khop-dang-ky";
+import { gioiTheoTen } from "@/utils/thu-bac";
 import { getLineageBranch } from "@/utils/lineage";
 import { useUser } from "./UserProvider";
 import { useXacNhan } from "./chung/HopThoai";
@@ -28,7 +29,7 @@ export default function DonDangKy({
   const { matches, relatives, loose } = khopDangKy(d, people, links);
   const [manual, change] = useState(false),
     [chosen, choose] = useState<string | null>(null),
-    [gender, setGender] = useState(""),
+    [picked, setGender] = useState<string | null>(null),
     [error, report] = useState(""),
     [busy, wait] = useState(false);
   const [ask, dialog] = useXacNhan();
@@ -44,6 +45,15 @@ export default function DonDangKy({
   const taken = (id: string) => users.some((u) => u.person_id === id);
   const duplicate = selected && !add && taken(selected.id);
   const child = d.vai === "con";
+  // Tự chọn khi chắc, người duyệt vẫn sửa được.
+  const gender =
+    picked ??
+    gioiTheoTen(d.ho_ten ?? "") ??
+    (!child && selected?.gender === "male"
+      ? "female"
+      : !child && selected?.gender === "female"
+        ? "male"
+        : "");
   function describe(p: Person) {
     const { parents, partners } = giaDinh(p.id, people, links);
     const mother = parents.find((q) => q.gender === "female"),
@@ -56,13 +66,13 @@ export default function DonDangKy({
     const branch = getLineageBranch(p);
     return (
       <span>
-        {p.full_name}
+        <b>{p.full_name}</b>
         {p.generation && " · Đời " + p.generation}
         {branch && " · Chi " + branch}
-        {mother && <small>Mẹ là {mother.full_name}</small>}
-        {grand && <small>Ông nội {grand.full_name}</small>}
+        {mother && <small>Mẹ là <b>{mother.full_name}</b></small>}
+        {grand && <small>Ông nội <b>{grand.full_name}</b></small>}
         {partners.length > 0 && (
-          <small>Vợ/chồng {partners.map((q) => q.full_name).join(", ")}</small>
+          <small>Vợ/chồng <b>{partners.map((q) => q.full_name).join(", ")}</b></small>
         )}
         {!add && taken(p.id) && <small>Đã có tài khoản</small>}
       </span>
@@ -85,24 +95,29 @@ export default function DonDangKy({
       return;
     wait(true);
     report("");
-    const { error } = add
-      ? await supabase.rpc("them_va_duyet", {
-          target_user_id: d.id,
-          lien_quan_id: selected.id,
-          gioi_tinh: gender,
-        })
-      : await supabase.rpc("duyet_dang_ky", {
-          target_user_id: d.id,
-          target_person_id: selected.id,
-        });
-    if (error) {
-      report(
-        error.message.includes("tài khoản") || error.message.includes("còn chờ")
-          ? error.message
-          : "Không duyệt được. Hãy thử lại.",
-      );
+    try {
+      const { error } = add
+        ? await supabase.rpc("them_va_duyet", {
+            target_user_id: d.id,
+            lien_quan_id: selected.id,
+            gioi_tinh: gender,
+          })
+        : await supabase.rpc("duyet_dang_ky", {
+            target_user_id: d.id,
+            target_person_id: selected.id,
+          });
+      if (error) {
+        report(
+          error.message.includes("tài khoản") || error.message.includes("còn chờ")
+            ? error.message
+            : "Không duyệt được. Hãy thử lại.",
+        );
+        wait(false);
+      } else router.refresh();
+    } catch {
+      report("Mất kết nối. Hãy kiểm tra lại đơn đăng ký.");
       wait(false);
-    } else router.refresh();
+    }
   }
   return (
     <article className={s.don}>
@@ -111,11 +126,12 @@ export default function DonDangKy({
         <b className={s.ten}>{d.ho_ten}</b>
         <small>
           {child ? "Con ông " : "Vợ/chồng của "}
-          {d.ten_lien_quan}
+          <b>{d.ten_lien_quan}</b>
         </small>
         <small>{d.email}</small>
         <button
           className={"nut " + s["chon-khac"]}
+          disabled={busy}
           onClick={() => {
             change(!manual);
             choose(null);
@@ -125,7 +141,7 @@ export default function DonDangKy({
           {manual ? "Trở lại gợi ý" : "Chọn người khác"}
         </button>
       </div>
-      <div>
+      <div inert={busy}>
         {manual ? (
           <PersonSelector
             persons={people}
@@ -135,14 +151,18 @@ export default function DonDangKy({
           />
         ) : (
           <>
-            <b className="loi">
+            <strong className="loi">
               {loose && choices.length > 0 ? "Gần giống · " : ""}
               {add
-                ? "Chưa có trong gia phả"
+                ? choices.length
+                  ? child
+                    ? "Kiểm tra tên bố"
+                    : "Kiểm tra tên vợ hoặc chồng"
+                  : "Không tìm thấy hồ sơ khớp"
                 : matches.length === 1
                   ? "Khớp một người"
                   : "Trùng tên, chọn đúng người"}
-            </b>
+            </strong>
             {choices.length > 1 && (
               <div className={s["hai-nguoi"]}>
                 {choices.map((p) => (
@@ -195,7 +215,7 @@ export default function DonDangKy({
             }
             onClick={approve}
           >
-            {add ? "Thêm vào cây" : "Duyệt"}
+            {busy ? "Đang duyệt…" : add ? "Thêm và duyệt" : "Duyệt"}
           </button>
         )}
         <button className="nut" disabled={disabled || busy} onClick={reject}>

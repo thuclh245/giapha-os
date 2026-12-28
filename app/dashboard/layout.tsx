@@ -1,7 +1,6 @@
 import Khung from "@/components/khung/Khung";
 
 import DashboardHeader from "@/components/DashboardHeader";
-import Footer from "@/components/Footer";
 
 import { UserProvider } from "@/components/UserProvider";
 import { getProfile, getUser } from "@/utils/supabase/queries";
@@ -19,10 +18,7 @@ export default async function DashboardLayout({
   const profile = await getProfile();
   return (
     <UserProvider user={user} profile={profile}>
-      <Khung
-        dau={<DashboardHeader />}
-        cuoi={<Footer className="cuoi mt-auto" showDisclaimer />}
-      >
+      <Khung dau={<DashboardHeader />}>
         {children}
       </Khung>
     </UserProvider>

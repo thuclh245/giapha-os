@@ -20,19 +20,26 @@ export default function LoginForm({
     [busy, wait] = useState(false),
     [error, report] = useState(""),
     [sent, finish] = useState<"email" | "session">();
+  const [name, setName] = useState("");
+  const [relatives, setRelatives] = useState<Record<string, string>>({});
+  const [loginEmail, setLoginEmail] = useState(demo?.email ?? "");
+  const [signupEmail, setSignupEmail] = useState("");
+
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (busy) return;
     const form = new FormData(e.currentTarget);
     const read = (name: string) => String(form.get(name) ?? "").trim();
-    const db = createClient();
-    const auth = db.auth;
     const credentials = {
       email: read("email"),
       password: String(form.get("password")),
     };
     wait(true);
     report("");
+    let navigating = false;
     try {
+      const db = createClient();
+      const auth = db.auth;
       if (signup) {
         const data = {
           vai,
@@ -49,26 +56,29 @@ export default function LoginForm({
         finish(result.data.session ? "session" : "email");
       } else {
         const result = await auth.signInWithPassword(credentials);
-        if (result.error)
-          return report(
-            result.error.code === "email_not_confirmed"
-              ? "Hãy mở email để xác nhận tài khoản."
-              : "Email hoặc mật khẩu không đúng.",
-          );
+        if (result.error) {
+          if (result.error.code === "email_not_confirmed")
+            return report("Hãy mở email để xác nhận tài khoản.");
+          if (result.error.code === "invalid_credentials")
+            return report("Email hoặc mật khẩu không đúng.");
+          return report("Không đăng nhập được. Hãy thử lại sau.");
+        }
+        let destination = next;
         if (next !== "/dashboard") {
           const { data } = await db
             .from("profiles")
             .select("is_active")
             .eq("id", result.data.user.id)
             .maybeSingle();
-          if (!data?.is_active) return window.location.assign("/dashboard");
+          if (!data?.is_active) destination = "/dashboard";
         }
-        window.location.assign(next);
+        window.location.replace(destination);
+        navigating = true;
       }
     } catch {
       report("Không kết nối được. Hãy thử lại.");
     } finally {
-      wait(false);
+      if (!navigating) wait(false);
     }
   }
   if (sent)
@@ -81,11 +91,11 @@ export default function LoginForm({
           width={144}
           height={120}
         />
-        <h2>Đã gửi tới người quản lý</h2>
+        <h2>Đã gửi đăng ký</h2>
         {sent === "email" && <p>Hãy mở email để xác nhận tài khoản.</p>}
         <p>
-          Được duyệt rồi, bạn đăng nhập để sửa thông tin của mình. Trong lúc chờ
-          vẫn xem được cây gia phả.
+          Bạn có thể xem cây gia phả trong lúc chờ duyệt. Khi được duyệt, bạn
+          có thể sửa hồ sơ của mình.
         </p>
         <Image
           className={s.ngan}
@@ -110,13 +120,18 @@ export default function LoginForm({
       {signup && (
         <div className={s.chon} role="group" aria-label="Bạn là">
           {["con", "dau_re"].map((v) => (
-            <button key={v} aria-pressed={vai === v} onClick={() => role(v)}>
+            <button
+              key={v}
+              disabled={busy}
+              aria-pressed={vai === v}
+              onClick={() => role(v)}
+            >
               {v === "con" ? "Con cháu" : "Dâu, rể"}
             </button>
           ))}
         </div>
       )}
-      <form key={String(signup)} onSubmit={submit}>
+      <form key={String(signup)} method="post" onSubmit={submit}>
         {signup && (
           <>
             <label>
@@ -124,6 +139,9 @@ export default function LoginForm({
               <input
                 className="o-nhap"
                 name="ho_ten"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                readOnly={busy}
                 required
                 maxLength={120}
               />
@@ -131,9 +149,13 @@ export default function LoginForm({
             <label>
               {vai === "con" ? "Họ tên bố" : "Họ tên chồng hoặc vợ"}
               <input
-                key={vai}
                 className="o-nhap"
                 name="ten_lien_quan"
+                value={relatives[vai] ?? ""}
+                onChange={(e) =>
+                  setRelatives({ ...relatives, [vai]: e.target.value })
+                }
+                readOnly={busy}
                 required
                 maxLength={120}
               />
@@ -147,7 +169,12 @@ export default function LoginForm({
             name="email"
             type="email"
             required
-            defaultValue={signup ? "" : demo?.email}
+            readOnly={busy}
+            value={signup ? signupEmail : loginEmail}
+            onChange={(e) => {
+              if (signup) setSignupEmail(e.target.value);
+              else setLoginEmail(e.target.value);
+            }}
           />
         </label>
         <div className={s.pass}>
@@ -157,6 +184,7 @@ export default function LoginForm({
               className="o-nhap"
               required
               name="password"
+              readOnly={busy}
               type={show ? "text" : "password"}
               autoComplete={signup ? "new-password" : "current-password"}
               minLength={signup ? 8 : undefined}
@@ -186,7 +214,8 @@ export default function LoginForm({
             reveal(false);
           }}
         >
-          {signup ? "Đã có tài khoản? Đăng nhập" : "Chưa có tài khoản? Đăng ký"}
+          {signup ? "Đã có tài khoản?" : "Chưa có tài khoản?"}{" "}
+          <b>{signup ? "Đăng nhập" : "Đăng ký"}</b>
         </button>
         <br />
         <Link href="/dashboard">Xem gia phả không cần đăng nhập</Link>

@@ -2,7 +2,7 @@
 
 import { ViewMode } from "@/components/ViewToggle";
 import { useSearchParams } from "next/navigation";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useState } from "react";
 
 function resolveView(v: string | null): ViewMode {
   return v === "list" || v === "tree" || v === "mindmap" || v === "bubble"
@@ -28,9 +28,6 @@ export const MemberListContext = createContext<MemberListViewState | undefined>(
 
 export function MemberListProvider({
   children,
-  initialView,
-  initialRootId,
-  initialShowAvatar,
 }: {
   children: React.ReactNode;
   initialView?: ViewMode;
@@ -39,43 +36,15 @@ export function MemberListProvider({
 }) {
   const searchParams = useSearchParams();
 
-  // Initialize state directly from URL to avoid flash of wrong view
-  const [memberModalId, setMemberModalId] = useState<string | null>(
-    () => searchParams.get("memberModalId") ?? null,
-  );
+  // Đọc cùng một địa chỉ khi mở liên kết, chuyển chế độ hoặc quay lại.
+  const memberModalId = searchParams.get("memberModalId") || null;
   const [showCreateMember, setShowCreateMember] = useState(false);
-  const [showAvatar, setShowAvatar] = useState<boolean>(
-    () => initialShowAvatar ?? searchParams.get("avatar") !== "hide",
-  );
-  // Lấy thẳng từ địa chỉ, để khung hình, nút dưới và bộ lọc luôn đổi cùng một lượt.
-  const view = resolveView(searchParams.get("view") ?? initialView ?? null);
-  const [rootId, setRootIdState] = useState<string | null>(
-    () => initialRootId ?? searchParams.get("rootId") ?? null,
-  );
-
-  // Initialize from URL and listen to Next.js route changes
-  useEffect(() => {
-    const syncFromURL = () => {
-      if (typeof window === "undefined") return;
-
-      const sp = new URLSearchParams(window.location.search);
-
-      const avatarParam = sp.get("avatar");
-      setShowAvatar(avatarParam !== "hide");
-
-      const rootIdParam = sp.get("rootId");
-      setRootIdState(rootIdParam);
-
-      const modalId = sp.get("memberModalId");
-      setMemberModalId(modalId);
-    };
-
-    syncFromURL();
-  }, [searchParams]);
+  const showAvatar = searchParams.get("avatar") !== "hide";
+  const view = resolveView(searchParams.get("view"));
+  const rootId = searchParams.get("rootId") || null;
 
   // Sync to URL silently
   const updateModalId = (id: string | null) => {
-    setMemberModalId(id);
     if (typeof window !== "undefined") {
       const newUrl = new URL(window.location.href);
       if (id) {
@@ -88,7 +57,6 @@ export function MemberListProvider({
   };
 
   const updateAvatar = (show: boolean) => {
-    setShowAvatar(show);
     if (typeof window !== "undefined") {
       const newUrl = new URL(window.location.href);
       if (!show) {
@@ -104,12 +72,11 @@ export function MemberListProvider({
     if (typeof window !== "undefined") {
       const newUrl = new URL(window.location.href);
       newUrl.searchParams.set("view", v);
-      window.history.replaceState(null, "", newUrl.toString());
+      window.history.pushState(null, "", newUrl.toString());
     }
   };
 
   const setRootId = (id: string | null) => {
-    setRootIdState(id);
     if (typeof window !== "undefined") {
       const newUrl = new URL(window.location.href);
       newUrl.searchParams.delete("id");

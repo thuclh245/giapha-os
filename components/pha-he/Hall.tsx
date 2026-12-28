@@ -17,7 +17,7 @@ import ViewToggle from "../ViewToggle";
 import ChanDung from "../chung/ChanDung";
 import { prepareCopy } from "./saveTree";
 import Portrait from "./Portrait";
-import { familyRole, yearLine, forest, matches } from "./layout";
+import { familyRole, yearLine, forest, matches, parentIds } from "./layout";
 import { chart, type Frame, type Node } from "./chart";
 import { cloud } from "./cloud";
 import { viewport, type Snapshot, type Anchor } from "./viewport";
@@ -27,6 +27,7 @@ import CuTo from "./CuTo";
 import s from "./tree.module.css";
 
 import { tinhTrang } from "@/utils/deceased";
+import { dauChi } from "@/utils/lineage";
 import { homNayVN } from "@/utils/lich-viet/viec-ho";
 
 const labels = { song: "Còn sống", mat: "Đã mất", "chua-ro": "Chưa rõ" };
@@ -48,24 +49,33 @@ export default function Hall({
   const params = useSearchParams();
 
   const photos = params.get("anh") === "1";
-  const target = params.get("id");
-  const selectedRoot = params.get("rootId");
+  const ids = useMemo(() => new Set(persons.map((p) => p.id)), [persons]);
+  const id = params.get("id");
+  const target = id && ids.has(id) ? id : null;
+  const root = params.get("rootId");
   const whole = useMemo(
     () => forest(persons, relationships, null),
     [persons, relationships],
   );
   const branches = whole.roots;
+  const selectedRoot = target
+    ? !whole.owner.has(target) && !whole.founders.some((p) => p.id === target)
+      ? target
+      : null
+    : root && ids.has(root)
+      ? root
+      : null;
   const data = useMemo(
     () => (selectedRoot ? forest(persons, relationships, selectedRoot) : whole),
     [persons, relationships, selectedRoot, whole],
   );
   const { roots, founders, unlinked } = data;
-  const requestedBranch = Number(params.get("chi"));
-  const branch = Number(
-    requestedBranch && target
-      ? (data.owner.get(target)?.branch ?? 0)
-      : requestedBranch,
-  );
+  const requestedBranch = branches.find(
+    (g) => String(g.branch) === params.get("chi"),
+  )?.branch ?? 0;
+  const branch = requestedBranch && target
+    ? (whole.owner.get(target)?.branch ?? 0)
+    : requestedBranch;
   const scope = roots.find((g) => g.branch === branch);
   const surname = whole.surname ?? data.surname;
   const frame = useRef<HTMLDivElement>(null),
@@ -86,10 +96,16 @@ export default function Hall({
     const el = frame.current!;
     const ctx = document.createElement("canvas").getContext("2d")!;
     const font = getComputedStyle(el).getPropertyValue("--serif");
+    const widths = new Map<string, number>();
     const measure = (s: string, f: number) => {
+      const key = f + ":" + s;
+      const cached = widths.get(key);
+      if (cached !== undefined) return cached;
       ctx.font = "700 " + f + "px " + font;
       ctx.fontKerning = "none";
-      return ctx.measureText(s).width;
+      const width = ctx.measureText(s).width;
+      widths.set(key, width);
+      return width;
     };
     const resize = new ResizeObserver(() => {
       const W = el.clientWidth,
@@ -115,7 +131,8 @@ export default function Hall({
   }, []);
   const max =
     scope?.generations ?? Math.max(1, ...roots.map((g) => g.generations));
-  const requested = Number(params.get("doi"));
+  const value = params.get("doi") ?? "";
+  const requested = /^\d+$/.test(value) ? Number(value) : 0;
   const depth = Math.min(
     max,
     Math.max(
@@ -197,16 +214,7 @@ export default function Hall({
     () => (query.trim() ? persons.filter((p) => matches(p, query)) : []),
     [persons, query],
   );
-  const parents = useMemo(() => {
-    const index = new Map<string, Set<string>>();
-    for (const r of relationships) {
-      if (r.type === "marriage") continue;
-      const ids = index.get(r.person_b) ?? new Set<string>();
-      ids.add(r.person_a);
-      index.set(r.person_b, ids);
-    }
-    return index;
-  }, [relationships]);
+  const parents = useMemo(() => parentIds(relationships), [relationships]);
 
   const tree = useMemo(
     () =>
@@ -301,8 +309,6 @@ export default function Hall({
   function find(p: Person) {
     search("");
     const g = whole.owner.get(p.id);
-    if (!g && !whole.founders.includes(p))
-      return navigate(undefined, undefined, p.id);
     if (target === p.id && selected && !filtered.dim?.has(p.id))
       return camera.current?.center(
         selected,
@@ -497,7 +503,7 @@ export default function Hall({
                     ? results.map((p) => (
                         <section key={p.id}>
                           <button type="button" onClick={() => find(p)}>
-                            {p.full_name} {p.birth_year}
+                            <b>{p.full_name}</b> {p.birth_year}
                             <span className="block">{detail(p)}</span>
                           </button>
                           <button
@@ -733,7 +739,13 @@ export default function Hall({
                                       }
                                     }
                                   />
-                                  <span>{r.card.lines.join("\n")}</span>
+                                  <span
+                                    style={r.text > 144 ? {
+                                      transform: `scaleX(${144 / r.text})`,
+                                    } : undefined}
+                                  >
+                                    {r.card.lines.join("\n")}
+                                  </span>
                                 </>
                               ) : (
                                 r.name
@@ -778,25 +790,27 @@ export default function Hall({
                 </i>
               </button>
             </>
-          ) : (
-            !roots.length && (
-              <div className="m-auto text-center">
-                {persons.length
-                  ? "Chưa có quan hệ để vẽ cây."
-                  : "Chưa có thành viên."}
-              </div>
-            )
-          )}
+          ) : null}
         </div>
         {canEdit && !scope && roots.length > 1 && (
           <CuTo
             dialog={dialog}
             founders={founders}
-            heads={roots.map((g) => g.people[0])}
+            heads={dauChi(roots.map((g) => g.people[0]))}
           />
         )}
         {unlinked > 0 && (
-          <button className={s.notice} onClick={() => setView("list")}>
+          <button
+            className={s.notice}
+            onClick={() => {
+              const url = new URL(location.href);
+              for (const key of ["chi", "hien", "id", "rootId", "mo"])
+                url.searchParams.delete(key);
+              url.searchParams.set("doi", "0");
+              url.searchParams.set("view", "list");
+              history.pushState(null, "", url);
+            }}
+          >
             {unlinked} người chưa nối quan hệ
           </button>
         )}

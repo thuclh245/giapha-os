@@ -19,7 +19,13 @@ const charm = Charm({
 });
 export const metadata: Metadata = {
   title: config.siteName,
-  description: config.siteName,
+  description: "Tra cứu phả hệ, xem lịch họ và tìm cách xưng hô.",
+  robots: { index: false, follow: false },
+  openGraph: {
+    title: config.siteName,
+    locale: "vi_VN",
+    images: ["/android-chrome-512x512.png"],
+  },
 };
 
 export default function RootLayout({

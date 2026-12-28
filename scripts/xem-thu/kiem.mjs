@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import * as nodeCrypto from "node:crypto";
 import assert from "node:assert/strict";
 import { compileFunction } from "node:vm";
@@ -804,7 +805,7 @@ for (const fault of ["midway", "missing", undefined]) {
       if (fault) {
         assert.match(
           result.error,
-          fault === "missing" ? /20261223_import_gia_pha\.sql/ : /phục hồi/,
+          fault === "missing" ? /người phụ trách kỹ thuật/ : /phục hồi/,
         );
         assert.deepEqual(await snapshot(), before);
       } else {
@@ -856,23 +857,36 @@ function formState() {
   };
 }
 
-function memberForm(db, initialData) {
+const lineage = loadLocal("utils/lineage.ts", {});
+const calendar = loadLocal("utils/lich-viet/viec-ho.ts", {
+  "./am-lich": loadLocal("utils/lich-viet/am-lich.ts", {}),
+  "@/utils/deceased": loadLocal("utils/deceased.ts", {}),
+});
+const calendarDeps = { "@/utils/lich-viet/viec-ho": calendar };
+function memberForm(db, initialData, giaPha, isAdmin = false) {
   const { useState, nodes, reset } = formState();
   const Form = loadLocal("components/MemberForm.tsx", {
     "react/jsx-runtime": jsx,
     react: {
       useState,
+      useRef: (current) => useState({ current })[0],
       useEffect() {},
       useId: () => "id",
       useRef: (current) => useState({ current })[0],
     },
     "./chung/ChanDung": {},
+    "./PersonSelector": { default: "chon-nguoi" },
+    "./chung/HopThoai": { useXacNhan: () => [async () => true, null] },
+    "@/utils/thu-bac": loadLocal("utils/thu-bac.ts", { "@/utils/lineage": lineage }),
     "@/utils/supabase/client": { createClient: () => db },
     "@/utils/deceased": loadLocal("utils/deceased.ts", {}),
     "next/navigation": { useRouter: () => ({}) },
     "framer-motion": { motion: {} },
     "lucide-react": {},
-    "lunar-javascript": {},
+    "./pha-he/dates": loadLocal("components/pha-he/dates.ts", {
+      ...calendarDeps, "@/utils/deceased": loadLocal("utils/deceased.ts", {}),
+    }),
+    "./lich/ngay": loadLocal("components/lich/ngay.ts", calendarDeps),
   }).default;
   let saved;
   const render = () => {
@@ -881,6 +895,8 @@ function memberForm(db, initialData) {
       ...nodes(
         Form({
           initialData,
+          isAdmin,
+          giaPha,
           isEditing: !!initialData,
           onSuccess: (id) => {
             saved = id;
@@ -911,7 +927,7 @@ await test("Tải ảnh lỗi rồi lưu lại cùng hồ sơ", async () => {
   const { render, field, submit, remove, saved } = memberForm(db);
   const name = "Thử lưu ảnh " + crypto.randomUUID();
   field("text").onChange({ target: { value: name } });
-  field("file").onChange({ target: { files: [new File(["x"], "thu.webp")] } });
+  field("file").onChange({ target: { files: [new File(["x"], "thu.webp", { type: "image/webp" })] } });
   await submit();
   assert(
     render().some(
@@ -955,7 +971,7 @@ await test("Hủy gỡ ảnh, đổi ảnh và gỡ sau khi lưu", async () => {
   const edit = memberForm(db, person);
   edit
     .field("file")
-    .onChange({ target: { files: [new File(["moi"], "anh.webp")] } });
+    .onChange({ target: { files: [new File(["moi"], "anh.webp", { type: "image/webp" })] } });
   await edit.submit();
   const updated = await read();
   assert.notEqual(updated.avatar_url, old);
@@ -978,6 +994,7 @@ await test("Nối cha mẹ lỗi lần hai, chỉ thử lại quan hệ còn thi
     "react/jsx-runtime": jsx,
     react: {
       useState,
+      useRef: (current) => useState({ current })[0],
       useContext() {},
       useEffect() {},
       useCallback(fn) {
@@ -986,6 +1003,7 @@ await test("Nối cha mẹ lỗi lần hai, chỉ thử lại quan hệ còn thi
       },
     },
     "@/utils/supabase/client": { createClient: () => db },
+    "@/utils/thu-bac": loadLocal("utils/thu-bac.ts", { "@/utils/lineage": lineage }),
     "@/context/MemberListContext": { useMemberListView: () => ({}) },
     "@/utils/dateHelpers": { formatDisplayDate: () => "" },
     "@/utils/styleHelprs": { getAvatarBg: () => "" },
@@ -1070,6 +1088,7 @@ await test("Xóa ảnh album lỗi giữa chừng thì tệp ảnh vẫn còn", 
   );
   const { useState, nodes, reset } = formState();
   const Grid = loadLocal("components/GalleryGrid.tsx", {
+    "lucide-react": {},
     "react/jsx-runtime": jsx,
     react: { useState },
     "@/utils/supabase/client": { createClient: () => db },
@@ -1118,12 +1137,15 @@ await test("Áp dụng thứ bậc bị lỗi thì phải báo, không nhận l�
     const [persons, relationships] = await Promise.all(
       ["persons", "relationships"].map((name) => ok(db.from(name).select())),
     );
-    persons[0].birth_order = 99;
+    persons[0].generation = 99;
     const { useState, nodes, reset } = formState();
     const Manager = loadLocal("components/LineageManager.tsx", {
       "react/jsx-runtime": jsx,
       react: { useState },
+      "next/navigation": { useRouter: () => ({ refresh() {} }) },
       "@/utils/supabase/client": { createClient: () => db },
+      "@/utils/thu-bac": loadLocal("utils/thu-bac.ts", { "@/utils/lineage": lineage }),
+      "next/link": {},
       "./chung/TrangViec": { default: "div" },
     }).default;
     const page = () => {
@@ -1139,8 +1161,7 @@ await test("Áp dụng thứ bậc bị lỗi thì phải báo, không nhận l�
             [n.props.children].flat().join("").startsWith(text),
         )
         .props.onClick();
-    await click("Tính thử");
-    await click("Áp dụng");
+    await click("Cập nhật");
     const said = page().some(
       (n) => typeof n === "string" && n.startsWith("Chưa cập nhật đủ"),
     );
@@ -1172,5 +1193,374 @@ await test("Không nạp được thông tin riêng thì không mở biểu mẫ
     const open = Page({ params: Promise.resolve({ id: person.id }) });
     if (blocked) await assert.rejects(open, /thông tin riêng/);
     else await open;
+  }
+});
+
+const thuBac = loadLocal("utils/thu-bac.ts", { "@/utils/lineage": lineage });
+const nguoi = (id, more = {}) => ({
+  id,
+  full_name: id,
+  gender: "male",
+  generation: null,
+  birth_order: null,
+  birth_year: null,
+  is_in_law: false,
+  ...more,
+});
+const con = (person_a, person_b) => ({
+  person_a,
+  person_b,
+  type: "biological_child",
+});
+
+await test("Đời tính theo quan hệ, giữ con thứ đã ghi, báo chỗ đáng ngờ", () => {
+  const people = [
+    nguoi("cha", { generation: 1 }),
+    nguoi("ba", { generation: 2, birth_order: 3 }),
+    nguoi("moi"),
+    nguoi("Lê Thị A", { generation: 1 }),
+  ];
+  const links = [con("cha", "ba")];
+  const right = thuBac.tinhThuBac(people, [...links, con("cha", "moi")]);
+  assert.equal(right.get("ba").birth_order, 3);
+  assert.equal(right.get("moi").birth_order, 4);
+  assert.deepEqual(thuBac.anhHuong(people, links, [con("ba", "moi")]), [
+    { id: "moi", generation: 3, is_in_law: false, dauMoi: true },
+  ]);
+  const reasons = thuBac.canXem(people, links).map((d) => d.id + d.ly);
+  assert(reasons.some((r) => /^Lê Thị A.*ghi là nam/.test(r)));
+  assert(reasons.some((r) => /^moi.*Chưa nối/.test(r)));
+});
+
+await test("Nối quan hệ: đổi đời cả nhánh, hủy và vòng lặp thì không lưu gì", async () => {
+  const { db } = await sandbox();
+  const make = async (full_name, generation) =>
+    (
+      await ok(
+        db
+          .from("persons")
+          .insert({ full_name, gender: "male", generation })
+          .select("id")
+          .single(),
+      )
+    ).id;
+  const [ong, cha, chau] = [
+    await make("Ông thử", 1),
+    await make("Cha thử", 1),
+    await make("Cháu thử", 2),
+  ];
+  await ok(db.from("relationships").insert(con(cha, chau)));
+  const count = async () => (await ok(db.from("relationships").select())).length;
+  const before = await count();
+  let asked;
+  const join = (link, answer) =>
+    thuBac.noiQuanHe(db, link, async (n) => {
+      asked = n;
+      return answer;
+    });
+  assert.equal(await join(con(chau, cha), true), "vong-lap");
+  assert.equal(await join(con(ong, cha), false), "huy");
+  assert.equal(asked, 1);
+  assert.equal(await count(), before);
+  assert.equal(await join(con(ong, cha), true), "xong");
+  const rows = await ok(
+    db.from("persons").select("id,generation").in("id", [cha, chau]),
+  );
+  assert.equal(rows.find((r) => r.id === cha).generation, 2);
+  assert.equal(rows.find((r) => r.id === chau).generation, 3);
+});
+
+await test("Thêm người: tự nối cha mẹ, tự tính đời, lỗi thì bấm lại không trùng", async () => {
+  let blocked = true;
+  const { db } = await sandbox(
+    undefined,
+    (method, path) =>
+      blocked && method === "POST" && path.endsWith("/relationships"),
+  );
+  const [persons, relationships] = await Promise.all(
+    ["persons", "relationships"].map((name) => ok(db.from(name).select())),
+  );
+  const { render, submit, saved } = memberForm(db, undefined, {
+    persons,
+    relationships,
+  });
+  const child = relationships.find(
+    (r) =>
+      r.type === "biological_child" &&
+      persons.find((p) => p.id === r.person_a).gender === "male" &&
+      relationships.filter(
+        (m) =>
+          m.type === "marriage" &&
+          [m.person_a, m.person_b].includes(r.person_a),
+      ).length === 1,
+  );
+  const father = persons.find((p) => p.id === child.person_a);
+  const find = (id) => render().find((n) => n?.props?.id === "id-" + id).props;
+  find("fullName").onChange({ target: { value: "Lê Thị Thử Nối" } });
+  await submit();
+  assert.equal(
+    (await ok(db.from("persons").select().eq("full_name", "Lê Thị Thử Nối")))
+      .length,
+    0,
+  );
+  render()
+    .find((n) => n?.type === "chon-nguoi")
+    .props.onSelect(father.id);
+  await submit();
+  assert.equal(saved(), undefined);
+  blocked = false;
+  await submit();
+  const [person, ...rest] = await ok(
+    db.from("persons").select().eq("full_name", "Lê Thị Thử Nối"),
+  );
+  assert.equal(rest.length, 0);
+  assert.equal(saved(), person.id);
+  assert.equal(person.gender, "female");
+  assert.equal(person.generation, father.generation + 1);
+  assert.equal(
+    (await ok(db.from("relationships").select().eq("person_b", person.id)))
+      .length,
+    2,
+  );
+});
+
+await test("Xóa hồ sơ: còn con thì giữ, không còn con thì gỡ luôn quan hệ", async () => {
+  const { db } = await sandbox();
+  const { deleteMemberProfile } = loadLocal("app/actions/member.ts", {
+    "@/utils/supabase/queries": {
+      getProfile: async () => ({ role: "admin" }),
+      getSupabase: async () => db,
+    },
+    "next/cache": { revalidatePath() {} },
+    "next/navigation": { redirect() {} },
+  });
+  const links = (await ok(db.from("relationships").select())).filter(
+    (r) => r.type !== "marriage",
+  );
+  const parents = new Set(links.map((r) => r.person_a));
+  const leaf = links.find((r) => !parents.has(r.person_b)).person_b;
+  assert.match((await deleteMemberProfile(links[0].person_a)).error, /còn con/);
+  assert.equal(await deleteMemberProfile(leaf), undefined);
+  assert.equal(
+    (await ok(db.from("relationships").select().eq("person_b", leaf))).length,
+    0,
+  );
+});
+
+await test("Bấm lưu hai lần chỉ tạo một người, không ghi đè ô chưa sửa", async () => {
+  const { db } = await sandbox();
+  const form = memberForm(db);
+  const name = "Thử lưu hai lần";
+  form.field("text").onChange({ target: { value: name } });
+  await Promise.all([form.submit(), form.submit()]);
+  const person = await ok(db.from("persons").select().eq("full_name", name).single());
+  const edit = memberForm(db, person, undefined, true);
+  await ok(db.from("persons").update({ note: "Vừa sửa" }).eq("id", person.id));
+  await ok(db.from("person_details_private").insert({
+    person_id: person.id, phone_number: "0912345678",
+  }));
+  edit.field("text").onChange({ target: { value: name + " mới" } });
+  await edit.submit();
+  assert.equal(edit.saved(), person.id);
+  assert.equal((await ok(db.from("persons").select().eq("id", person.id).single())).note, "Vừa sửa");
+  const details = await ok(db.from("person_details_private").select().eq("person_id", person.id).single());
+  assert.equal(details.phone_number, "0912345678");
+});
+
+await test("Lưu hồ sơ: gửi ngày cả nhóm, giữ dấu đã mất, thử lại không đè người khác", async () => {
+  const { db } = await sandbox();
+  const doc = async (id) => ok(db.from("persons").select().eq("id", id).single());
+  const person = await ok(db.from("persons").insert({
+    full_name: "Thử nhóm ngày", gender: "male", is_deceased: false,
+    death_year: 1990, note: "gốc",
+  }).select().single());
+  // Trang đã suy ra "đã mất" từ năm, còn máy chủ vẫn ghi false.
+  const edit = memberForm(db, { ...person, is_deceased: true });
+  edit.render().find((n) => n?.props?.title === "Ngày mất (dương lịch)").props.change("year", "");
+  await edit.submit();
+  let row = await doc(person.id);
+  assert.equal(row.death_year, null);
+  assert.equal(row.is_deceased, true);
+  // Máy chủ đã ghi nhưng mất phản hồi, người khác lại vừa sửa ghi chú.
+  let mat = true;
+  const chap = { ...db, from(table) {
+    const q = db.from(table);
+    if (table !== "persons") return q;
+    const update = q.update.bind(q);
+    q.update = (patch) => {
+      if (!mat) return update(patch);
+      mat = false;
+      const loi = { select: () => loi, eq: () => loi, async single() {
+        await db.from("persons").update({ ...patch, note: "ghi dở" }).eq("id", person.id);
+        return { data: null, error: { message: "Mất phản hồi" } };
+      } };
+      return loi;
+    };
+    return q;
+  } };
+  const lai = memberForm(chap, row);
+  lai.field("text").onChange({ target: { value: "Tên mới" } });
+  await lai.submit();
+  // Đổi ý về tên cũ: ô đã gửi vẫn phải gửi lại, ô chưa sửa thì để yên.
+  lai.field("text").onChange({ target: { value: row.full_name } });
+  await lai.submit();
+  const sau = await doc(person.id);
+  assert.equal(sau.full_name, row.full_name);
+  assert.equal(sau.note, "ghi dở");
+});
+
+await test("Thêm người mất phản hồi rồi lưu lại vẫn là một người", async () => {
+  const { db } = await sandbox();
+  let mat = true;
+  const chap = { ...db, from(table) {
+    const q = db.from(table);
+    if (table !== "persons" || !mat) return q;
+    mat = false;
+    return { upsert: (data) => ({ select: () => ({ async single() {
+      await ok(q.upsert(data));
+      return { data: null, error: { message: "Mất phản hồi" } };
+    } }) }) };
+  } };
+  const form = memberForm(chap);
+  form.field("text").onChange({ target: { value: "Thử mất phản hồi" } });
+  await form.submit();
+  assert.equal(form.saved(), undefined);
+  await form.submit();
+  const rows = await ok(db.from("persons").select().eq("full_name", "Thử mất phản hồi"));
+  assert.equal(rows.length, 1);
+  assert.equal(form.saved(), rows[0].id);
+});
+
+await test("Ghi ông tổ, bà tổ không làm đổi đời và con thứ của các chi", () => {
+  const people = [
+    nguoi("to"),
+    nguoi("mot", { note: "Người đứng đầu Chi 1", generation: 1 }),
+    nguoi("hai", { note: "Người đứng đầu Chi 2", generation: 1 }),
+    nguoi("con", { generation: 2, birth_order: 1 }),
+    nguoi("rieng", { generation: 1 }),
+  ];
+  const links = [con("to", "mot"), con("to", "hai"), con("mot", "con")];
+  const right = thuBac.tinhThuBac(people, links);
+  for (const p of people)
+    assert.deepEqual(right.get(p.id), {
+      generation: p.generation, is_in_law: false, birth_order: p.birth_order,
+    });
+  assert.deepEqual(lineage.dauChi([people[1], people[2], people[4]]).map((p) => p.id), ["mot", "hai"]);
+  assert.throws(() => thuBac.tinhThuBac(people, [...links, con("con", "to")]));
+});
+
+await test("Đọc đủ khi máy chủ chỉ trả 1.000 dòng mỗi lần", async () => {
+  const all = Array.from({ length: 1105 }, (_, id) => ({ id }));
+  const db = { from: () => ({ select: () => ({ order: () => ({
+    range: async (a, b) => ({ data: all.slice(a, Math.min(b + 1, a + 1000)), error: null, count: all.length }),
+  }) }) }) };
+  assert.equal((await thuBac.docBang(db, "relationships", "*")).length, 1105);
+});
+
+await test("Phục hồi giữ nguyên mã, con thứ còn trống và hôn nhân ghi hai chiều", async () => {
+  const { db, importData, exportData } = await sandbox();
+  const id = (n) => "10000000-0000-0000-0000-00000000000" + n;
+  const persons = [1, 2, 3, 4].map((n) => ({
+    id: id(n), full_name: "Thử " + n, gender: n === 2 ? "female" : "male",
+    birth_order: n === 3 ? 2 : null, birth_year: n === 3 ? 1990 : null,
+  }));
+  const links = [
+    { person_a: id(1), person_b: id(3), type: "biological_child" },
+    { person_a: id(1), person_b: id(4), type: "biological_child" },
+    { person_a: id(1), person_b: id(2), type: "marriage" },
+    { person_a: id(2), person_b: id(1), type: "marriage" },
+  ];
+  assert((await importData({ persons, relationships: links })).success);
+  assert((await importData(await exportData())).success);
+  const rows = await ok(db.from("persons").select().order("id"));
+  assert.deepEqual(rows.map((p) => [p.id, p.birth_order]),
+    [[id(1), null], [id(2), null], [id(3), 2], [id(4), null]]);
+  assert.equal((await ok(db.from("relationships").select())).length, 4);
+});
+
+await test("CSV không chạy công thức trong Excel, đọc lại vẫn đúng", async () => {
+  const require = createRequire(import.meta.url);
+  const csv = loadLocal("utils/csv.ts", { jszip: { default: require("jszip") }, papaparse: { default: require("papaparse") } });
+  const zip = await csv.exportToCsvZip({
+    persons: [{ id: "a", full_name: "Thử", other_names: "=1+1" }], relationships: [],
+    person_details_private: [{ person_id: "a", phone_number: "+84900000000" }],
+  });
+  const text = await (await require("jszip").loadAsync(await zip.arrayBuffer())).file("persons.csv").async("text");
+  assert(text.includes("'=1+1"));
+  const back = await csv.parseCsvZip(await zip.arrayBuffer());
+  assert.equal(back.persons[0].other_names, "=1+1");
+  assert.equal(back.person_details_private[0].phone_number, "+84900000000");
+});
+
+await test("Số điện thoại trong ghi chú không thành số chi, che lời nhắc cha mẹ nuôi", () => {
+  assert.equal(lineage.getLineageBranch({ note: "Liên hệ cô Chi: 0900000000" }), null);
+  assert.equal(lineage.getLineageBranch({ note: "Chi 3" }), 3);
+  const { choNguoiXem } = loadLocal("utils/nguoi-xem.ts", {});
+  const xem = (note) => choNguoiXem([{ note }], [], false).persons[0].note;
+  assert.equal(xem("Chi 2. Cha nuôi là ông An. Thợ mộc."), "Chi 2. Thợ mộc.");
+  assert.equal(xem("Làm nghề chăn nuôi."), "Làm nghề chăn nuôi.");
+  assert.equal(xem("Được bà A nhận nuôi từ nhỏ. Bố nuôi Nguyễn Văn A. Chi 1"), "Chi 1");
+});
+
+await test("Ngày mất dùng lịch Việt, xóa năm không tự điền lại", async () => {
+  const { db } = await sandbox();
+  const person = await ok(db.from("persons").insert({
+    full_name: "Thử lịch", gender: "other", is_deceased: true,
+    death_day: 1, death_month: 1,
+  }).select().single());
+  const edit = memberForm(db, person);
+  const date = (title) => edit.render().find((n) => n?.props?.title === title).props;
+  const solar = "Ngày mất (dương lịch)", lunar = "Ngày mất (âm lịch)";
+  date(solar).change("year", "2021");
+  assert.deepEqual(date(lunar).values, { day: 19, month: 11, year: 2020 });
+  date(lunar).change("day", "20");
+  assert.deepEqual(date(solar).values, { day: 2, month: 1, year: 2021 });
+  date(lunar).change("year", "");
+  await edit.submit();
+  const row = await ok(db.from("persons").select().eq("id", person.id).single());
+  assert.equal(row.death_year, null);
+  assert.equal(row.death_lunar_day, 20);
+  assert.equal(row.death_lunar_year, null);
+});
+
+await test("Chọn mẹ vẫn xếp con theo cha, giữ vai con rể ở đầu nhánh", () => {
+  const persons = [nguoi("cha"), nguoi("mẹ", { gender: "female" }),
+    nguoi("anh", { birth_order: 3 })];
+  const marriage = { person_a: "cha", person_b: "mẹ", type: "marriage" };
+  const form = memberForm({}, undefined, {
+    persons, relationships: [marriage, con("cha", "anh")],
+  });
+  form.render().find((n) => n?.type === "chon-nguoi").props.onSelect("mẹ");
+  assert.equal(form.render().find((n) => n?.props?.id === "id-birthOrder").props.value, 4);
+  persons[0].is_in_law = true;
+  assert.equal(thuBac.tinhThuBac(persons, [marriage]).get("cha").is_in_law, true);
+});
+
+await test("Tệp có vòng lặp, mất số 0 hoặc GEDCOM bị cắt thì dừng trước phục hồi", async () => {
+  const { useState, nodes, reset } = formState();
+  let requested = false;
+  const Page = loadLocal("components/DataImportExport.tsx", {
+    "react/jsx-runtime": jsx,
+    react: { useState, useRef: (current) => ({ current }) },
+    "@/app/actions/data": { exportData() { requested = true; } },
+    "@/utils/thu-bac": thuBac,
+    "@/utils/gedcom": loadLocal("utils/gedcom.ts", {}),
+    "./chung/HopThoai": { useXacNhan: () => [null, null] },
+    "./PersonSelector": {},
+  }).default;
+  const render = () => {
+    reset();
+    return [...nodes(Page({ persons: [] }))];
+  };
+  const data = { persons: [nguoi("a"), nguoi("b")], relationships: [] };
+  for (const [file, message] of [
+    [new File(["0 HEAD\n0 @I1@ INDI\n1 NAME An"], "hong.ged"), /phần đầu hoặc cuối/],
+    [new File([JSON.stringify({ ...data, relationships: [con("a", "b"), con("b", "a")] })], "vong.json"), /tính được đời/],
+    [new File([JSON.stringify({ ...data, person_details_private: [{ person_id: "a", phone_number: 912345678 }] })], "so.json"), /số 0/],
+  ]) {
+    const input = render().find((n) => n?.props?.type === "file");
+    await input.props.onChange({ target: { files: [file] } });
+    assert.match(render().find((n) => n?.props?.role === "status").props.children, message);
+    assert.equal(requested, false);
   }
 });

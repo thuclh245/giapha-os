@@ -34,7 +34,8 @@ export default async function Page() {
     >
       <HoSoToi
         key={data.id}
-        person={data}
+        // Ghi chú lấy bản đã lọc cho người xem.
+        person={{ ...data, note: persons.find((p) => p.id === data.id)?.note ?? null }}
         parents={names(parents)}
         partners={names(partners)}
       />

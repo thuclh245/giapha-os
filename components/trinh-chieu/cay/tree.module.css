@@ -8,7 +8,7 @@
   display: flex;
 }
 .stage {
-  background: color-mix(in srgb, var(--tertiary) 12%, var(--neutral));
+  background: var(--lua-nen);
   flex: 1;
   min-height: 0;
   display: flex;
@@ -120,9 +120,8 @@
   color: var(--son);
   max-width: 60vw;
   border-radius: 16px;
-  background: color-mix(in srgb, var(--tertiary) 12%, var(--neutral));
-  box-shadow: 0 0 12px 8px
-    color-mix(in srgb, var(--tertiary) 12%, var(--neutral));
+  background: var(--lua-nen);
+  box-shadow: 0 0 12px 8px var(--lua-nen);
 }
 .stage strong.branch {
   position: absolute;
@@ -135,9 +134,7 @@
   min-height: 0;
   font: 700 clamp(16px, 2vw, 72px)/1.2 var(--serif);
   display: block;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .stage .frame li {
   font-size: clamp(16px, 1.6vw, 60px);

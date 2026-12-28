@@ -8,78 +8,96 @@
   display: grid;
   align-items: center;
   padding: 0 6vw;
-  background: url(/giao-dien/trang-chu/ngoai.webp) 80% center/cover fixed;
+  --nen-tranh: color-mix(in srgb, var(--lua-nen) 50%, var(--lua-the));
+  background: var(--nen-tranh) url(/giao-dien/trang-chu/coi-nguon.webp) 80% center/cover;
+  background-blend-mode: multiply;
 }
 .landing::before,
 .gate::before {
   display: none;
 }
-.landing header {
-  position: absolute;
-  top: 3vh;
-  right: 5vw;
-}
-.landing header a {
-  display: block;
-  background: var(--surface);
-  padding: 0.55rem 1rem;
-  border-radius: 16px;
-  font-weight: 600;
+.landing main {
+  width: min(33vw, 44rem);
+  display: grid;
+  justify-items: center;
+  gap: 1.5rem;
+  text-align: center;
 }
 .landing h1 {
-  white-space: pre-line;
-  letter-spacing: -0.045em;
-  margin-bottom: 2rem;
-  max-width: 45vw;
+  width: 100%;
+  color: var(--son);
+}
+.landing h1 img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 .landing main a {
-  font-size: var(--chu-3);
+  font-size: max(var(--chu-than), 1.15vw);
 }
-@media (max-aspect-ratio: 3/2) {
-  .landing {
-    background-image:
-      linear-gradient(90deg, var(--neutral) 20%, transparent 70%),
-      url(/giao-dien/trang-chu/ngoai.webp);
-  }
-}
+/* Màn hình dọc: tranh nằm trọn phía trên để thấy đủ rễ và nước. */
 @media (max-aspect-ratio: 1/1), (max-width: 760px) {
   .landing {
     align-items: end;
-    text-align: center;
-    padding: 5vh 4vw;
+    padding: 0 7vw 7svh;
     background:
-      linear-gradient(
-        transparent 42%,
-        color-mix(in srgb, var(--neutral) 90%, transparent) 64%,
-        var(--neutral)
-      ),
-      url(/giao-dien/trang-chu/ngoai.webp) 96% center/cover;
+      linear-gradient(transparent 50%, var(--nen-tranh) 63%),
+      url(/giao-dien/trang-chu/coi-nguon.webp) 88% 0 / auto 64svh no-repeat
+        var(--nen-tranh);
+    background-blend-mode: normal, multiply;
   }
   .landing main {
-    margin-top: 42vh;
+    width: 100%;
+    gap: 1.1rem;
   }
   .landing h1 {
-    max-width: none;
-    margin-bottom: 22px;
+    width: min(82%, 30rem);
   }
   .landing main a {
     width: min(100%, 290px);
   }
 }
 .gate nav {
+  background: var(--lua-the) url(/giao-dien/khung/lua-ngang.webp) center/cover;
+  position: relative;
+  padding-bottom: 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0 var(--le);
+  padding-inline: var(--le);
   min-height: 4rem;
   font-size: var(--chu-nho);
 }
-.gate nav a:last-child {
-  flex: none;
+.gate nav::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 12px;
+  background: url(/giao-dien/khung/dai-gam.webp) center/auto 100% repeat-x;
+}
+@media (max-width: 860px) {
+  .gate nav {
+    padding-bottom: 8px;
+  }
+  .gate nav::after {
+    height: 8px;
+  }
+}
+.gate a,
+.gate summary {
+  color: var(--son);
+  font-weight: 600;
+  min-height: 3rem;
+}
+.gate a {
+  display: inline-flex;
+  align-items: center;
+}
+.gate summary {
+  padding-block: 0.625rem;
 }
 .gate a:hover,
-.landing header a:hover,
 .secret button:hover {
   text-decoration: underline;
 }
@@ -87,8 +105,8 @@
   min-height: calc(100svh - 4rem);
   display: grid;
   align-items: center;
-  background: var(--primary);
-  color: var(--surface);
+  background: var(--lua-nen);
+  color: var(--primary);
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -99,31 +117,18 @@
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(
-      90deg,
-      transparent 45%,
-      color-mix(in srgb, var(--primary) 72%, transparent) 57%
-    ),
+    linear-gradient(90deg, transparent 45%, var(--lua-nen) 57%),
     url(/giao-dien/trang-chu/cong.webp) 54% center/cover no-repeat;
 }
-.gate .about::before {
-  transform: scale(1.18);
-  transform-origin: 60% 55%;
-}
-.gate form,
-.gate article {
+.gate form {
   margin: 3rem 0 3rem 59%;
   width: 34%;
 }
-.gate article {
-  width: 37%;
-  margin-left: 57%;
-}
 .gate h1 {
+  color: var(--son);
   letter-spacing: -0.04em;
   margin-bottom: 0.4em;
 }
-.gate article p + p,
 .gate form p:last-child {
   margin-top: 1em;
 }
@@ -141,7 +146,7 @@
   border-radius: 16px;
   padding: 0.68em 0.85em;
   border: 2px solid transparent;
-  background: var(--neutral);
+  background: var(--lua-nen);
   color: var(--primary);
 }
 .gate button {
@@ -188,20 +193,10 @@
     position: static;
     height: min(75vw, 40svh);
     background:
-      linear-gradient(transparent 80%, var(--primary)),
+      linear-gradient(transparent 80%, var(--lua-nen)),
       url(/giao-dien/trang-chu/cong.webp) 18% 55% / cover no-repeat;
   }
-  .gate .about::before {
-    transform: none;
-    background-size:
-      cover,
-      210% auto;
-    background-position:
-      center,
-      12% 58%;
-  }
-  .gate form,
-  .gate article {
+  .gate form {
     margin: 0 auto;
     width: min(89%, 34rem);
   }
@@ -223,6 +218,6 @@
   margin-block: 1rem;
   border-radius: 16px;
 }
-.gate main:not(.about) {
+.gate main {
   min-height: calc(100svh - 6.5rem);
 }

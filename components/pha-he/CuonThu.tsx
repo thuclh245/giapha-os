@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- Các lớp ảnh lụa cần dùng đúng tệp đã giải mã cho WAAPI. */
-import { useLayoutEffect, useRef, useState, useEffectEvent } from "react";
+import { startTransition, useLayoutEffect, useRef, useState, useEffectEvent } from "react";
 import Link from "next/link";
 import { flushSync } from "react-dom";
 import { useUser } from "@/components/UserProvider";
@@ -76,7 +76,8 @@ export default function CuonThu({
         if (signal.aborted) return;
         paper.classList.remove(s.hien);
         await roll.wait(260);
-        if (!signal.aborted) finish(target);
+        // Đóng cùng lượt đổi URL để mã hồ sơ cũ không mở lại cuốn thư.
+        if (!signal.aborted) startTransition(() => finish(target));
         return;
       }
       shade.classList.add(s.mo);
@@ -113,7 +114,7 @@ export default function CuonThu({
     }
     void update();
     return () => controller.abort();
-  }, [id, target, isAdmin, isEditor]);
+  }, [id, target, isAdmin, isEditor, profile?.is_active]);
   function close() {
     act(null);
     dismiss();
@@ -158,7 +159,9 @@ export default function CuonThu({
       }}
       onKeyDown={(e) => {
         if (e.key !== "Tab") return;
-        const buttons = Array.from(e.currentTarget.querySelectorAll("button"));
+        const buttons = Array.from(
+          e.currentTarget.querySelectorAll<HTMLElement>("button:enabled, a[href]"),
+        );
         const i = buttons.findIndex((b) => b === document.activeElement);
         if (i < 0 || (e.shiftKey ? i === 0 : i === buttons.length - 1)) {
           e.preventDefault();
@@ -184,54 +187,51 @@ export default function CuonThu({
               <div key={page?.p.id} className={s.chu}>
                 {page ? (
                   <>
-                    <div
-                      className={s.dau}
-                      style={{
-                        backgroundImage:
-                          "url(" + base + "dau-ten" + m + ".webp)",
-                      }}
-                    >
-                      <h1>{page.p.full_name}</h1>
+                    <div className={s.dau}>
+                      <h1
+                        style={{
+                          backgroundImage:
+                            "url(" + base + "dau-ten" + m + ".webp)",
+                        }}
+                      >
+                        <span>{page.p.full_name}</span>
+                      </h1>
                       {page.meta && <small>{page.meta}</small>}
                     </div>
-                    <div className={s.tin}>
-                      <ChanDung person={page.p} className={s.avatar} />
-                      {isEditor && (
-                        <button className={s.doi} onClick={() => act("edit")}>
-                          Đổi ảnh
-                        </button>
-                      )}
-                      <dl>
-                        {page.rows.map(([name, value]) => (
-                          <div key={name}>
-                            <dt>{name}</dt>
-                            <dd
-                              className={
-                                name === "Ghi chú" ? s.note : undefined
-                              }
-                            >
-                              {value}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </div>
-                    <img
-                      className={s.vach}
-                      src={base + "vach-doc.webp"}
-                      alt=""
-                    />
-                    <div className={s.nha}>
-                      {group("Cha mẹ", page.parents)}
-                      {group(
-                        page.p.gender === "female"
-                          ? "Chồng"
-                          : page.p.gender === "male"
-                            ? "Vợ"
-                            : "Vợ/Chồng",
-                        page.partners,
-                      )}
-                      {group("Các con", page.children)}
+                    <div className={s.giua}>
+                      <div className={s.tin}>
+                        <ChanDung person={page.p} className={s.avatar} />
+                        {isEditor && (
+                          <button className={s.doi} onClick={() => act("edit")}>
+                            Đổi ảnh
+                          </button>
+                        )}
+                        <dl>
+                          {page.rows.map(([name, value]) => (
+                            <div key={name}>
+                              <dt>{name}</dt>
+                              <dd>{value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+                      <img
+                        className={s.vach}
+                        src={base + "vach-doc.webp"}
+                        alt=""
+                      />
+                      <div className={s.nha}>
+                        {group("Cha mẹ", page.parents)}
+                        {group(
+                          page.p.gender === "female"
+                            ? "Chồng"
+                            : page.p.gender === "male"
+                              ? "Vợ"
+                              : "Vợ/Chồng",
+                          page.partners,
+                        )}
+                        {group("Các con", page.children)}
+                      </div>
                     </div>
                     <div className={s.chan}>
                       {!user ? (
@@ -247,10 +247,11 @@ export default function CuonThu({
                             )
                           }
                         >
-                          Đăng nhập để sửa
+                          Đăng nhập
                         </Link>
                       ) : (
                         !isEditor &&
+                        profile?.is_active &&
                         profile?.person_id === page.p.id && (
                           <Link className={s.edit} href="/dashboard/toi">
                             Sửa

@@ -16,11 +16,19 @@ export interface DuLieu {
   branches?: Record<string, number>;
 }
 
+export function withoutPrivateFields(person: Person): Person {
+  const copy = { ...person };
+  delete copy.phone_number;
+  delete copy.occupation;
+  delete copy.current_residence;
+  return copy;
+}
+
 export async function duLieuLich(withBranches = false): Promise<DuLieu> {
   const [tree, events] = await Promise.all([giaPha(), viecHo()]);
   const today = homNayVN();
   const persons = tree.persons.map((row) => {
-    const p: Person = row;
+    const p = withoutPrivateFields(row);
     return withMemorial(p);
   });
   const branches: Record<string, number> = {};

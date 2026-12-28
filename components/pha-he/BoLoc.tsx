@@ -11,6 +11,7 @@ export default function BoLoc({
   mot = false,
   types,
   selected,
+  onTypeChange,
   navigate,
   level,
 }: {
@@ -23,6 +24,7 @@ export default function BoLoc({
   mot?: boolean;
   types: Loai[];
   selected: Set<Loai>;
+  onTypeChange?: () => void;
   navigate: (n: number) => void;
   level: (n: number) => void;
 }) {
@@ -62,10 +64,16 @@ export default function BoLoc({
     const next = new Set(selected);
     if (type && !next.delete(type)) next.add(type);
     const url = new URL(location.href);
+    if (mot && (url.searchParams.has("id") || url.searchParams.has("rootId"))) {
+      url.searchParams.delete("id");
+      url.searchParams.delete("rootId");
+      url.searchParams.set("doi", String(depth));
+    }
     if (type && next.size && next.size < types.length)
       url.searchParams.set("hien", types.filter((t) => next.has(t)).join(","));
     else url.searchParams.delete("hien");
     history.pushState(null, "", url);
+    onTypeChange?.();
   }
   const scope = (n = 0) => (n ? "Chi " + n : "Cả họ");
   const summary = [

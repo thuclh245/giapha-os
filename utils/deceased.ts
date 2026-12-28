@@ -32,7 +32,7 @@ export type TinhTrang = "song" | "mat" | "chua-ro";
 /** Chỉ nói "còn sống" khi có căn cứ: có năm sinh và chưa quá 100 tuổi. Thiếu thông tin thì là "chưa rõ". */
 export function tinhTrang(
   p: Parameters<typeof daMat>[0] & { birth_year?: number | null },
-  nam = new Date().getFullYear(),
+  nam = new Date(Date.now() + 7 * 3600000).getUTCFullYear(), // Việt Nam (UTC+7)
 ): TinhTrang {
   if (daMat(p)) return "mat";
   return p.birth_year && nam - p.birth_year <= 100 ? "song" : "chua-ro";

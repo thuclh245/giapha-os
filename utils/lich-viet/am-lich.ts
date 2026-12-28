@@ -5,7 +5,17 @@ const ZONE = 7,
 const dayNumber = (y: number, m: number, d: number) =>
   Math.round(Date.UTC(y, m - 1, d) / 864e5) + 2440588;
 
+// Hai kỳ sóc sát nửa đêm UTC+7 mà chuỗi rút gọn làm tròn sang hôm sau
+// trong 1900–2100. Giờ sóc Julian UT tính từ msaLonT và dtT của
+// lunar-javascript, kiểm lại từng kỳ trong scripts/kiem-xung-ho.mjs.
+const preciseMoons = new Map([
+  [550, 2431262.208013672],
+  [2139, 2478186.207687629],
+]);
+
 function newMoon(k: number) {
+  const precise = preciseMoons.get(k);
+  if (precise != null) return Math.floor(precise + 0.5 + ZONE / 24);
   const T = k / 1236.85,
     T2 = T * T,
     T3 = T2 * T;
@@ -103,9 +113,12 @@ const chi = [
 export function lunarOf(date: Date) {
   const solarYear = date.getFullYear(),
     day = dayNumber(solarYear, date.getMonth() + 1, date.getDate());
-  const k = Math.floor((day - 2415021.076998695) / SYNODIC);
-  let start = newMoon(k + 1);
-  if (start > day) start = newMoon(k);
+  // Chu kỳ trung bình chỉ cho ước lượng. Lấy ngày sóc gần nhất không
+  // sau ngày đang xét, kể cả khi chính kỳ k vẫn còn ở phía trước.
+  let k = Math.floor((day - 2415021.076998695) / SYNODIC);
+  while (newMoon(k) > day) k--;
+  while (newMoon(k + 1) <= day) k++;
+  const start = newMoon(k);
   let from = month11(solarYear),
     to = from,
     year = solarYear;

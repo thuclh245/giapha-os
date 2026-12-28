@@ -1,4 +1,4 @@
-import { getLineageHeadBranch, getLineageBranch } from "@/utils/lineage";
+import { cuTo, getLineageHeadBranch, getLineageBranch } from "@/utils/lineage";
 import type { Person, Relationship } from "@/types";
 
 export const plain = (s: string) =>
@@ -53,6 +53,17 @@ export function yearLine(p: Person) {
       ? "Sinh " + p.birth_year
       : "";
 }
+export function parentIds(relationships: Relationship[]) {
+  const index = new Map<string, Set<string>>();
+  for (const r of relationships) {
+    if (r.type === "marriage") continue;
+    const ids = index.get(r.person_b) ?? new Set<string>();
+    ids.add(r.person_a);
+    index.set(r.person_b, ids);
+  }
+  return index;
+}
+
 export type Group = {
   people: Person[];
   children: Group[];
@@ -62,21 +73,6 @@ export type Group = {
   count: number;
   branch: number;
 };
-/** Ông tổ, bà tổ chung: cha mẹ của từ hai cụ đứng đầu chi trở lên. Cụ ông đứng trước. */
-export function cuTo(persons: Person[], rels: Relationship[]) {
-  const heads = new Set(
-    persons.filter((p) => getLineageHeadBranch(p) != null).map((p) => p.id),
-  );
-  const count = new Map<string, number>();
-  for (const r of rels)
-    if (r.type !== "marriage" && heads.has(r.person_b))
-      count.set(r.person_a, (count.get(r.person_a) ?? 0) + 1);
-  return persons
-    .filter((p) => (count.get(p.id) ?? 0) > 1)
-    .sort(
-      (a, b) => Number(a.gender === "female") - Number(b.gender === "female"),
-    );
-}
 export function forest(
   allPersons: Person[],
   allRels: Relationship[],

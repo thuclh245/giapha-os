@@ -54,7 +54,9 @@ export function loc(
       }
     }
     if (!visible.length && !copy.count) return;
-    copy.people = g.people.filter((p) => !p.is_in_law || visible.includes(p));
+    copy.people = g.people.filter(
+      (p) => p === head || !p.is_in_law || visible.includes(p),
+    );
     for (const p of copy.people) {
       owner.set(p.id, copy);
       if (!visible.includes(p)) dim.add(p.id);

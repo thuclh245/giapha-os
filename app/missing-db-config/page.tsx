@@ -1,14 +1,13 @@
-import Link from "next/link";
 import TrangViec from "@/components/chung/TrangViec";
 import { KhoiMa } from "../setup/CopyButton";
 
-const mau = `NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY=your_supabase_anon_key`;
+const mau = `NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_DEFAULT_KEY=`;
 
 export default function MissingDBConfigPage() {
   return (
     <div className="khung-gia-pha flex min-h-svh">
-      <TrangViec hep ten="Chưa kết nối cơ sở dữ liệu" ve={["/", "Trang chủ"]}>
+      <TrangViec hep ten="Chưa kết nối cơ sở dữ liệu">
         <section className="the-lua">
           <h2 className="tieu-muc">Kết nối Supabase</h2>
           <ol className="list-decimal pl-6 space-y-3">
@@ -31,8 +30,7 @@ export default function MissingDBConfigPage() {
               Tạo tệp <code>.env.local</code> ở thư mục gốc của dự án.
             </li>
             <li>
-              Dán mẫu sau vào tệp rồi điền địa chỉ và khóa vừa lấy vào sau dấu
-              bằng ở từng dòng.
+              Dán mẫu vào tệp. Điền địa chỉ và khóa sau dấu bằng ở từng dòng.
               <KhoiMa content={mau} />
             </li>
             <li>
@@ -40,9 +38,11 @@ export default function MissingDBConfigPage() {
               <code>bun dev</code>.
             </li>
           </ol>
-          <Link className="nut mt-6" href="/">
-            Tải lại trang
-          </Link>
+          <form action="/">
+            <button className="nut mt-6">
+              Tải lại trang
+            </button>
+          </form>
         </section>
       </TrangViec>
     </div>
